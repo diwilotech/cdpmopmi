@@ -15,7 +15,7 @@ async function api(path, options = {}) {
   const headers = { ...(options.body ? { 'content-type': 'application/json' } : {}), ...(method !== 'GET' ? { 'x-app': '1' } : {}), ...options.headers };
   const response = await fetch(path, { ...options, method, headers });
   if (response.status === 401) {
-    location.replace('/admin/login');
+    location.replace('/');
     throw new Error('Inicia sesión para continuar.');
   }
   const data = await response.json().catch(() => ({}));
@@ -74,14 +74,11 @@ function renderProjects() {
 async function load() {
   const [me, summary, data, config] = await Promise.all([
     api('/api/me'),
-    api('/api/dashboard'),
+    api('/api/proyectos/dashboard'),
     api('/api/projects'),
     api('/api/config'),
   ]);
-  $('#user-name').textContent = me.name || me.email;
-  $('#business-name').textContent = me.business.name;
-  $('#read-only-banner').hidden = !me.readOnly;
-  $('#new-project-button').disabled = Boolean(me.readOnly);
+  $('#new-project-button').disabled = Boolean(me.business.readOnly);
   renderMetrics(summary);
   projects = data;
   const years = $('#year-filter');
@@ -239,10 +236,6 @@ async function deleteCurrentProject() {
   await load();
 }
 
-$('#logout-button').addEventListener('click', async () => {
-  await api('/api/auth/logout', { method: 'POST' });
-  location.replace('/admin/login');
-});
 $('#new-project-button').addEventListener('click', () => projectDialog.showModal());
 projectForm.addEventListener('submit', createProject);
 $('#close-detail').addEventListener('click', () => detailDialog.close());
@@ -258,4 +251,4 @@ $$('.detail-tab').forEach((tab) => tab.addEventListener('click', () => {
   renderDetailTab().catch((error) => notify(error.message));
 }));
 
-load().catch((error) => notify(error.message));
+window.DW.ready.then(load).catch((error) => notify(error.message));

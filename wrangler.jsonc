@@ -7,15 +7,18 @@
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
-  "build": {
-    "command": "sh -c 'if [ -n \"$WORKERS_CI\" ]; then npx wrangler d1 migrations apply cdpmopmi --remote; fi'"
-  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/", "/admin/*", "/api/*"]
+    "run_worker_first": [
+      "/", "/admin/*", "/api/*", "/staff/*", "/m/*",
+      "/l/*", "/c/*", "/chat/*", "/v1/*", "/validar/*"
+    ]
   },
+  "services": [
+    { "binding": "MODULOS", "service": "diwilo-modulos", "entrypoint": "Modulos" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
@@ -27,6 +30,7 @@
   "vars": {
     "DIWILO_APP": "pmopmi",
     "APP_NAME": "PMO PMI",
-    "DEFAULT_COUNTRY_CODE": "57"
+    "DEFAULT_COUNTRY_CODE": "57",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
   }
 }

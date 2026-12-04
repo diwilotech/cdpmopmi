@@ -10,9 +10,12 @@ import {
   loginBusinesses,
   newId,
   requireSession,
+  setPassword,
   sessionCookie,
 } from './auth.js';
 import { invitePath } from './platform.js';
+import { APP, parseMemberModules, visibleModules, requireModule } from './lib/modules.js';
+import { verifyTurnstile } from './lib/turnstile.js';
 
 const routes = [];
 const add = (method, pattern, access, handler) => routes.push({ method, pattern, access, handler });
@@ -21,6 +24,7 @@ const normalizeEmail = (value) => email(value, { required: true });
 
 async function login(c) {
   const body = await readJson(c.req);
+  await verifyTurnstile(c.req, c.env, body.turnstile);
   const mail = normalizeEmail(body.email);
   const user = await c.env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(mail).first();
   const ok = await authenticatePassword(c.env, user, body.password);
@@ -39,6 +43,7 @@ async function login(c) {
 
 async function acceptInvite(c) {
   const body = await readJson(c.req);
+  await verifyTurnstile(c.req, c.env, body.turnstile);
   const user = await inviteUser(c.env, body.token);
   if (!user) throw new HttpError(404, 'Este link ya no es válido. Pide uno nuevo.');
   const memberships = await loginBusinesses(c.env, user.id);
@@ -478,21 +483,76 @@ add('GET', /^\/api\/auth\/invite$/, 'public', async (c) => {
   if (!user) throw new HttpError(404, 'Este link ya no es válido. Pide uno nuevo.');
   return json({ email: user.email, name: user.name, reset: Boolean(user.pin_hash) }, 200, { 'cache-control': 'no-store' });
 });
+add('GET', /^\/api\/public\/config$/, 'public', async (c) => json({
+  app: APP.nombre,
+  turnstileSiteKey: c.env.TURNSTILE_SITE_KEY || null,
+}));
 add('POST', /^\/api\/auth\/login$/, 'public', login);
 add('POST', /^\/api\/auth\/invite$/, 'public', acceptInvite);
 add('POST', /^\/api\/auth\/logout$/, 'session', async (c) => {
   await c.env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(c.session.session_id).run();
   return json({ ok: true }, 200, { 'set-cookie': sessionCookie('', c.req) });
 });
-add('GET', /^\/api\/me$/, 'session', async (c) => json({
-  id: c.session.user_id,
-  email: c.session.email,
-  name: c.session.name,
-  role: c.session.role,
-  business: { id: c.session.business_id, name: c.session.business_name },
-  readOnly: c.session.read_only,
-  paidUntil: c.session.paid_until || null,
-}));
+add('POST', /^\/api\/auth\/business$/, 'session', async (c) => {
+  const body = await readJson(c.req);
+  const business = (await loginBusinesses(c.env, c.session.user_id))
+    .find((item) => item.id === body.businessId);
+  if (!business) throw new HttpError(403, 'No tienes acceso a ese negocio.');
+  await c.env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(c.session.session_id).run();
+  const token = await createSession(c.env, c.session, business.id);
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie(token, c.req), 'cache-control': 'no-store' });
+});
+add('POST', /^\/api\/auth\/password$/, 'session', async (c) => {
+  const body = await readJson(c.req);
+  const user = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(c.session.user_id).first();
+  if (!await authenticatePassword(c.env, user, body.current)) {
+    throw new HttpError(401, 'La contraseña actual no es correcta.');
+  }
+  await setPassword(c.env, user.id, body.password);
+  await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
+  const token = await createSession(c.env, user, c.session.business_id);
+  return json({ ok: true }, 200, { 'set-cookie': sessionCookie(token, c.req), 'cache-control': 'no-store' });
+});
+add('GET', /^\/api\/me$/, 'session', async (c) => {
+  const modules = await visibleModules(
+    c.env,
+    c.session.business_id,
+    c.session.role,
+    parseMemberModules(c.session.modulos),
+  );
+  const settings = await c.env.DB.prepare(
+    'SELECT tema, modo, logo_key FROM business_settings WHERE business_id = ?',
+  ).bind(c.session.business_id).first();
+  return json({
+    app: APP,
+    user: { id: c.session.user_id, email: c.session.email, name: c.session.name },
+    role: c.session.role,
+    business: {
+      id: c.session.business_id,
+      name: c.session.business_name,
+      slug: c.session.business_slug,
+      readOnly: c.session.read_only,
+      paidUntil: c.session.paid_until || null,
+    },
+    businesses: await loginBusinesses(c.env, c.session.user_id),
+    modules: modules.map((module) => ({
+      id: module.id,
+      nombre: module.nombre,
+      version: module.version || null,
+      icono: module.icono || 'bi-grid',
+      descripcion: module.descripcion || null,
+      ruta: module.menu?.ruta || `/staff/${module.id}.html`,
+      orden: module.menu?.orden ?? 99,
+      permisos: module.permisos || {},
+      tipo: module.tipo,
+    })),
+    settings: {
+      tema: settings?.tema || APP.tema,
+      modo: settings?.modo === 'dark' ? 'dark' : 'light',
+      logo: settings?.logo_key ? '/api/settings/logo' : null,
+    },
+  });
+});
 add('GET', /^\/api\/team$/, 'manager', async (c) => {
   const members = await all(c.env,
     `SELECT u.id, u.email, u.name, m.role, (u.pin_hash IS NOT NULL) AS has_password
@@ -574,7 +634,7 @@ add('POST', /^\/api\/projects\/([^/]+)\/cost-risks$/, 'tenant-write', (c, match)
   saveCostRisk(c, decodeURIComponent(match[1])));
 add('POST', /^\/api\/projects\/([^/]+)\/cost-requests$/, 'tenant-write', (c, match) =>
   saveCostRequest(c, decodeURIComponent(match[1])));
-add('GET', /^\/api\/dashboard$/, 'tenant', async (c) => {
+add('GET', /^\/api\/proyectos\/dashboard$/, 'tenant', async (c) => {
   const businessId = c.session.business_id;
   const result = await c.env.DB.prepare(
     `SELECT COUNT(*) AS total,
@@ -599,6 +659,10 @@ export async function dispatchApi(request, env) {
     if (route.access === 'manager-write') c.session = await requireSession(request, env, { writable: true });
     if (['manager', 'manager-write'].includes(route.access) && !['owner', 'admin'].includes(c.session.role)) {
       throw new HttpError(403, 'Requiere rol de administrador del negocio.');
+    }
+    if (c.session && (url.pathname.startsWith('/api/projects/') || url.pathname === '/api/projects'
+      || url.pathname.startsWith('/api/proyectos/'))) {
+      await requireModule(c, 'proyectos');
     }
     return route.handler(c, match);
   }

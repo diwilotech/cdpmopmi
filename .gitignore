@@ -5,9 +5,7 @@ node_modules/
 coverage/
 npm-debug.log*
 
-# Código y datos locales de la versión Flask; no pertenecen al Worker.
-/app/
+# Base de datos local antigua; se conserva solo como respaldo y no se publica.
 /instance/
-/run.py
 __pycache__/
 *.py[cod]

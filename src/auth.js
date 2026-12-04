@@ -117,15 +117,21 @@ export async function loadSession(request, env) {
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
   const session = await env.DB.prepare(
     `SELECT s.id AS session_id, u.id AS user_id, u.email, u.name, s.business_id,
-            m.role, b.name AS business_name, b.status AS business_status, b.paid_until
+            m.role, m.modulos, b.name AS business_name, b.slug AS business_slug,
+            b.status AS business_status, b.paid_until, b.archived_at
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        JOIN memberships m ON m.user_id = u.id AND m.business_id = s.business_id
        JOIN businesses b ON b.id = s.business_id
-      WHERE s.id = ? AND s.expires_at > ?`,
+      WHERE s.id = ? AND s.expires_at > ? AND b.archived_at IS NULL`,
   ).bind(await sha256(token), now).first();
   if (!session) return null;
   session.read_only = isExpired(session.paid_until);
+  try {
+    session.modulos = session.modulos ? JSON.parse(session.modulos) : null;
+  } catch {
+    session.modulos = null;
+  }
   return session;
 }
 
@@ -143,7 +149,7 @@ export async function loginBusinesses(env, userId) {
   const result = await env.DB.prepare(
     `SELECT b.id, b.name, b.slug, m.role
        FROM memberships m JOIN businesses b ON b.id = m.business_id
-      WHERE m.user_id = ? AND b.status = 'active' ORDER BY b.name`,
+      WHERE m.user_id = ? AND b.status = 'active' AND b.archived_at IS NULL ORDER BY b.name`,
   ).bind(userId).all();
   return result.results || [];
 }

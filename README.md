@@ -1,52 +1,57 @@
 # PMO PMI · Diwilo
 
-Aplicación multiempresa para administrar proyectos, cronogramas, costos, método y riesgos. Se ejecuta en un Cloudflare Worker y guarda los datos en D1; la interfaz y la API se publican desde el mismo Worker.
+PMO PMI es una app multiempresa de Diwilo para gestionar portafolios, cronogramas, costos, métodos y riesgos. Corre en Cloudflare Workers y usa D1; su shell, módulos y administración siguen el patrón de las apps Academia y Rotaract.
 
 ## Arquitectura
 
-- **Acceso:** correo y contraseña con PBKDF2-SHA256 (100.000 iteraciones), cookie `HttpOnly`, sesiones cuyo token se guarda como SHA-256, bloqueo después de cinco intentos y links de invitación de un solo uso.
-- **Empresas y usuarios:** se crean y administran desde Diwilo Web mediante la clase RPC `Platform` (`/api/platform/*` no acepta solicitudes públicas).
-- **Suscripciones:** `businesses.paid_until` es inclusiva; `NULL` significa sin límite. Al vencer, las consultas siguen disponibles y toda escritura del negocio responde 402.
-- **Aislamiento:** cada tabla de información de negocio tiene `business_id`; el servidor lo obtiene de la sesión y nunca del cuerpo enviado por el navegador.
-- **Interfaz:** HTML, CSS y JavaScript sin proceso de build; el Worker sirve los archivos estáticos y protege la API.
+- `/` muestra el ingreso y las invitaciones; cada negocio tiene una dirección propia (`/<slug>`).
+- El panel usa el shell común de Diwilo y carga las pantallas bajo `/staff/`.
+- Diwilo Web crea negocios, administra propietarios y suscripciones y sincroniza los módulos por el entrypoint RPC `Platform`.
+- `modulos.app.json` registra el módulo propio Proyectos y los centrales Finanzas, Marketing, Marca, IA y Dashboard. El Worker `diwilo-modulos` se conecta mediante el binding `MODULOS`.
+- Cada registro de negocio se filtra por `business_id` tomado de la sesión. Al vencer la suscripción, las consultas siguen disponibles y las escrituras responden 402.
+- El login e invitaciones requieren Cloudflare Turnstile. Los tokens de sesión e invitación solo se guardan como hashes.
 
-La base SQLite y los archivos Flask que existen en la carpeta local no forman parte del despliegue. Esta reconstrucción arranca con el esquema limpio de D1; no importa datos locales.
+La antigua app Flask y su SQLite local no forman parte del Worker. Se conserva `instance/database.db` como respaldo local, sin importar ni subir esos datos.
 
 ## Desarrollo local
 
 ```bash
 npm install
+cp .dev.vars.example .dev.vars
 npm run db:migrate:local
 npm run dev
 ```
 
-Abre `http://localhost:8787/admin/login`. Las llamadas mutables del navegador llevan el encabezado CSRF `x-app: 1`.
+Abre `http://localhost:8787`. El archivo `.dev.vars.example` usa la clave de prueba de Turnstile; para producción crea un widget para el dominio de PMO PMI y configura `TURNSTILE_SITE_KEY` y el secreto `TURNSTILE_SECRET_KEY` en Cloudflare.
 
-## Despliegue inicial
+Pruebas:
 
-La base D1 `cdpmopmi` está configurada en `wrangler.jsonc`. En Cloudflare, configura el dominio personalizado `cdpmopmi.diwilo.com` para el Worker. Aplica la migración **antes** de publicar el código:
+```bash
+npm test
+npx wrangler deploy --dry-run
+```
+
+## Publicación en Cloudflare
+
+La base D1 `cdpmopmi` y el binding `MODULOS` están declarados en `wrangler.jsonc`. Configura el dominio `cdpmopmi.diwilo.com` en Cloudflare. Antes del primer despliegue, aplica manualmente las migraciones remotas y configura el secreto de Turnstile:
 
 ```bash
 npm run db:migrate:remote
-npx wrangler deploy
+npx wrangler secret put TURNSTILE_SECRET_KEY
+npm run deploy
 ```
 
-En Workers Builds, conecta `diwilotech/cdpmopmi`, rama `main`, y usa `npm run deploy`. El comando aplica primero las migraciones remotas pendientes y luego publica el Worker.
+`npm run deploy` solo publica el Worker; no modifica D1. No se han aplicado migraciones remotas ni desplegado esta app.
 
-## Conectar con Diwilo Web
+En Diwilo Web, PMO PMI queda registrado con el binding `PMOPMI` → `cdpmopmi` y la URL `https://cdpmopmi.diwilo.com`. El cambio correspondiente está en `Diwilo Web Admin/worker/src/platform.js` y `Diwilo Web Admin/wrangler.jsonc`.
 
-El Worker exporta el entrypoint `Platform` para que Diwilo Web gestione negocios y genere links de invitación sin una clave compartida. Después de desplegar esta app, agrega el binding `PMOPMI` → `cdpmopmi` con entrypoint `Platform`, registra `pmopmi` en el catálogo de apps de `worker/src/platform.js` de Diwilo Web y establece la URL pública `https://cdpmopmi.diwilo.com` en su configuración. La ruta de ingreso de la app es `/admin/login`.
+## API principal
 
-La primera vez, un administrador crea el negocio en Diwilo Web y envía al propietario el link de invitación que devuelve la plataforma. El propietario define su contraseña desde ese link y entra con su correo.
-
-## API de proyectos
-
-- `GET /api/me`, `GET /api/dashboard`, `GET /api/config`
+- `GET /api/me`, `GET /api/proyectos/dashboard`, `GET /api/config`
 - `GET|POST /api/projects`; `GET|PATCH|DELETE /api/projects/:codigo`
-- `GET /api/projects/:codigo/time`; `POST|PATCH|DELETE /api/projects/:codigo/tasks/:id` y `/links/:id`
-- `GET|POST|PATCH|DELETE /api/projects/:codigo/methods`
-- `GET|POST|PATCH|DELETE /api/projects/:codigo/risks`
-- `GET|POST|PATCH|DELETE /api/projects/:codigo/costs`; `POST /financials`, `/cost-risks` y `/cost-requests`
-- `GET|POST /api/team` (gestión interna para owner/admin)
+- `GET /api/projects/:codigo/time`; `POST|PATCH|DELETE` de tareas y enlaces
+- `GET|POST|PATCH|DELETE` de métodos, riesgos y costos por proyecto
+- `GET|POST /api/team` para owner/admin
+- `/api/platform/*` para RPC de Diwilo Web; las llamadas HTTP públicas se rechazan
 
-Las rutas de escritura requieren sesión, pertenencia al negocio, `x-app: 1` y suscripción vigente.
+Las escrituras del navegador requieren sesión, `x-app: 1`, acceso al módulo y suscripción vigente.

@@ -10,12 +10,48 @@ const submitButton = document.querySelector('#submit-button');
 const inviteToken = new URLSearchParams(location.hash.slice(1)).get('invite');
 let inviteMode = false;
 let loginCredentials = null;
+let turnstileWidget;
+
+function resetTurnstile() {
+  if (turnstileWidget !== undefined && window.turnstile) window.turnstile.reset(turnstileWidget);
+}
+
+function turnstileToken() {
+  return turnstileWidget !== undefined && window.turnstile
+    ? window.turnstile.getResponse(turnstileWidget)
+    : '';
+}
+
+async function loadTurnstile() {
+  if (window.turnstile) return;
+  await new Promise((resolve, reject) => {
+    window.onTurnstileLoad = resolve;
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad';
+    script.async = true;
+    script.onerror = () => reject(new Error('No se pudo cargar la verificación de seguridad.'));
+    document.head.appendChild(script);
+  });
+}
+
+async function initialize() {
+  const response = await fetch('/api/public/config');
+  const config = await response.json();
+  if (!response.ok) throw new Error(config.error || 'No se pudo cargar la configuración de acceso.');
+  if (!config.turnstileSiteKey) throw new Error('Falta configurar la verificación de seguridad.');
+  await loadTurnstile();
+  turnstileWidget = window.turnstile.render(document.querySelector('[data-turnstile]'), {
+    sitekey: config.turnstileSiteKey,
+    language: 'es',
+    theme: 'light',
+  });
+  if (inviteToken) await loadInvite();
+}
 
 function showNotice(message, error = true) {
   notice.textContent = message;
   notice.hidden = !message;
-  notice.classList.toggle('notice-error', error);
-  notice.classList.toggle('notice-success', !error);
+  notice.setAttribute('role', error ? 'alert' : 'status');
 }
 
 async function request(path, body) {
@@ -41,6 +77,7 @@ function showBusinessPicker(businesses) {
   formTitle.textContent = 'Elige un negocio';
   formCopy.textContent = 'Tu cuenta tiene acceso a varios negocios.';
   submitButton.textContent = 'Continuar';
+  resetTurnstile();
 }
 
 async function loadInvite() {
@@ -54,7 +91,7 @@ async function loadInvite() {
     formTitle.textContent = data.reset ? 'Crea una nueva contraseña' : 'Crea tu contraseña';
     formCopy.textContent = 'Elige una contraseña segura para ingresar a PMO PMI.';
     document.querySelector('#form-eyebrow').textContent = data.reset ? 'RESTABLECER ACCESO' : 'ACTIVAR CUENTA';
-    document.querySelector('#password-label').firstChild.textContent = 'Contraseña nueva';
+    passwordInput.placeholder = 'Contraseña nueva';
     passwordInput.autocomplete = 'new-password';
     confirmInput.required = true;
     document.querySelector('#confirm-label').hidden = false;
@@ -62,6 +99,7 @@ async function loadInvite() {
     document.querySelector('#login-help').hidden = true;
   } catch (error) {
     showNotice(error.message);
+    resetTurnstile();
     form.querySelectorAll('input, button').forEach((input) => { input.disabled = true; });
   }
 }
@@ -73,27 +111,37 @@ form.addEventListener('submit', async (event) => {
   try {
     if (inviteMode) {
       if (passwordInput.value !== confirmInput.value) throw new Error('Las contraseñas no coinciden.');
-      await request('/api/auth/invite', { token: inviteToken, password: passwordInput.value });
-      location.replace('/admin/');
+      await request('/api/auth/invite', {
+        token: inviteToken,
+        password: passwordInput.value,
+        turnstile: turnstileToken(),
+      });
+      location.replace('/');
       return;
     }
     if (loginCredentials) {
       const data = await request('/api/auth/login', {
         ...loginCredentials,
         business_id: businessSelect.value,
+        turnstile: turnstileToken(),
       });
       if (data.businesses) return showBusinessPicker(data.businesses);
-      location.replace('/admin/');
+      location.replace('/');
       return;
     }
-    const data = await request('/api/auth/login', { email: emailInput.value, password: passwordInput.value });
+    const data = await request('/api/auth/login', {
+      email: emailInput.value,
+      password: passwordInput.value,
+      turnstile: turnstileToken(),
+    });
     if (data.businesses) return showBusinessPicker(data.businesses);
-    location.replace('/admin/');
+    location.replace('/');
   } catch (error) {
     showNotice(error.message);
+    resetTurnstile();
   } finally {
     submitButton.disabled = false;
   }
 });
 
-if (inviteToken) loadInvite();
+initialize().catch((error) => showNotice(error.message));

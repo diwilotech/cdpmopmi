@@ -1,0 +1,37 @@
+{
+  "app": "pmopmi",
+  "nombre": "PMO PMI",
+  "tema": "azul",
+  "centrales": ["finanzas", "marketing", "marca", "ai", "dashboard"],
+  "modulos": [
+    {
+      "id": "proyectos",
+      "nombre": "Proyectos",
+      "version": "1.0.0",
+      "icono": "bi-kanban",
+      "descripcion": "Portafolio, cronogramas, costos, métodos y riesgos de proyectos.",
+      "permisos": { "ver": "staff" },
+      "tablas": [
+        "Projects",
+        "Plataforma",
+        "DistribucionEstrategica",
+        "PonderacionMCT",
+        "TipoInversion",
+        "responsables",
+        "metodo_texto",
+        "riesgo_tipo",
+        "costo",
+        "costo_financiera",
+        "costo_ordenes",
+        "costo_ordenes_historial",
+        "costo_solicitud",
+        "costo_riesgo",
+        "metodo",
+        "riesgos",
+        "tiempo_tareas",
+        "tiempo_enlaces"
+      ],
+      "menu": { "ruta": "/staff/", "orden": 10 }
+    }
+  ]
+}

@@ -7,7 +7,7 @@
     "db:migrate:local": "wrangler d1 migrations apply cdpmopmi --local",
     "db:migrate:remote": "wrangler d1 migrations apply cdpmopmi --remote",
     "test": "node --test test/*.test.js",
-    "deploy": "wrangler d1 migrations apply cdpmopmi --remote && wrangler deploy"
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4.158.0"
