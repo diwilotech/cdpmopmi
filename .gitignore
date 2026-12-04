@@ -1,0 +1,13 @@
+.DS_Store
+.dev.vars
+.wrangler/
+node_modules/
+coverage/
+npm-debug.log*
+
+# Código y datos locales de la versión Flask; no pertenecen al Worker.
+/app/
+/instance/
+/run.py
+__pycache__/
+*.py[cod]

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12233f">
+  <title>Proyectos · PMO PMI</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="app-page">
+  <div id="read-only-banner" class="read-only-banner" hidden>La suscripción está vencida: puedes consultar, pero no guardar cambios.</div>
+  <header class="topbar">
+    <a class="brand-lockup" href="/admin/"><span class="brand-mark">D</span><span>PMO <b>PMI</b></span></a>
+    <div class="topbar-user">
+      <span class="user-meta"><strong id="user-name">Usuario</strong><small id="business-name">Negocio</small></span>
+      <button class="button button-quiet" id="logout-button" type="button">Salir</button>
+    </div>
+  </header>
+  <main class="app-main">
+    <section class="page-heading">
+      <div><p class="eyebrow">PORTAFOLIO</p><h1>Proyectos</h1><p class="muted">Administra el avance, el tiempo, los costos y los riesgos de tus iniciativas.</p></div>
+      <button class="button button-primary" id="new-project-button" type="button">＋ Nuevo proyecto</button>
+    </section>
+    <section class="metric-grid" id="metrics" aria-label="Resumen"></section>
+    <section class="panel">
+      <div class="panel-heading">
+        <div><h2>Todos los proyectos</h2><p class="muted">Consulta y filtra los proyectos de tu organización.</p></div>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Buscar proyecto…" aria-label="Buscar proyecto">
+          <select id="status-filter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option>Activos</option><option>Borrador</option><option>Pausa</option><option>Cancelado</option><option>Terminado</option></select>
+          <select id="year-filter" aria-label="Filtrar por año"><option value="">Todos los años</option></select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Proyecto</th><th>Código</th><th>Plataforma</th><th>PM encargado</th><th>Estado</th><th>Avance</th><th></th></tr></thead>
+          <tbody id="projects-table"><tr><td colspan="7" class="empty-state">Cargando proyectos…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <dialog id="project-dialog" class="dialog">
+    <form id="project-form" method="dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">NUEVA INICIATIVA</p><h2>Crear proyecto</h2></div><button class="icon-button" value="cancel" aria-label="Cerrar">×</button></div>
+      <div id="project-form-error" class="notice notice-error" hidden></div>
+      <div class="form-grid">
+        <label class="span-two">Nombre del proyecto<input name="NombreProyecto" required maxlength="200"></label>
+        <label>Código<input name="codigo" placeholder="Automático si se deja en blanco"></label>
+        <label>Año<input name="Año" type="number" min="1900" max="2100" required></label>
+        <label>Plataforma<input name="Plataforma" required></label>
+        <label>PM encargado<input name="PMEncargado" required></label>
+        <label>Distribución estratégica<input name="DistribuciónEstratégica" required></label>
+        <label>Tipo de inversión<input name="TipoInversión" required></label>
+        <label>Ponderación MCT<input name="PonderaciónMCT" required></label>
+        <label>Presupuesto<input name="Presupuesto" type="number" min="0" step="0.01" value="0"></label>
+        <label class="span-two">Descripción<textarea name="Descripción" rows="2" required></textarea></label>
+        <label class="span-two">Objetivo general<textarea name="ObjetivoGeneral" rows="2" required></textarea></label>
+        <label class="span-two">Objetivos específicos<textarea name="ObjetivosEspecíficos" rows="2" required></textarea></label>
+      </div>
+      <div class="dialog-actions"><button class="button button-quiet" value="cancel">Cancelar</button><button class="button button-primary" id="save-project" type="submit">Crear proyecto</button></div>
+    </form>
+  </dialog>
+  <dialog id="detail-dialog" class="dialog dialog-wide">
+    <div class="dialog-heading"><div><p class="eyebrow">FICHA DEL PROYECTO</p><h2 id="detail-title">Proyecto</h2><p class="muted" id="detail-subtitle"></p></div><button class="icon-button" id="close-detail" aria-label="Cerrar">×</button></div>
+    <div class="detail-tabs" role="tablist">
+      <button class="detail-tab is-active" data-tab="overview">Resumen</button>
+      <button class="detail-tab" data-tab="time">Tiempo</button>
+      <button class="detail-tab" data-tab="methods">Método</button>
+      <button class="detail-tab" data-tab="risks">Riesgos</button>
+      <button class="detail-tab" data-tab="costs">Costos</button>
+    </div>
+    <div id="detail-content" class="detail-content"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>

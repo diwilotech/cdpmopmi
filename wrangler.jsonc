@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cdpmopmi",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "observability": { "enabled": true },
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "build": {
+    "command": "sh -c 'if [ -n \"$WORKERS_CI\" ]; then npx wrangler d1 migrations apply cdpmopmi --remote; fi'"
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/", "/admin/*", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cdpmopmi",
+      "database_id": "6dc069e1-e60c-472f-a693-1a3f48d29b66",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "DIWILO_APP": "pmopmi",
+    "APP_NAME": "PMO PMI",
+    "DEFAULT_COUNTRY_CODE": "57"
+  }
+}
