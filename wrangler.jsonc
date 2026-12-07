@@ -29,7 +29,7 @@
   },
 
   // Tareas diarias de los módulos (gastos recurrentes, automatizaciones…): 3:00 a. m. en Colombia.
-  "triggers": { "crons": ["0 8 * * *"] },
+  // Sin cron: la cuenta llegó al límite de 5 del plan gratis y ningún módulo tiene tarea diaria.
 
   // Llave pública de Cloudflare Turnstile (el secret va aparte: npx wrangler secret put TURNSTILE_SECRET_KEY).
   // Esta es la de PRUEBA de Cloudflare (siempre pasa): cámbiala por la del widget de cdpmopmi.diwilo.com.
