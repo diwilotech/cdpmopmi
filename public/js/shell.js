@@ -19,7 +19,7 @@
   const aInicio = () => (EMBED ? window.top : window).location.replace('/');
 
   // Módulos base (siempre activos) + los del negocio, en el orden del menú.
-  const BASE_START = [{ id: 'proyectos', nombre: 'Proyectos', icono: 'bi-kanban', ruta: '/staff/' }];
+  const BASE_START = [{ id: 'inicio', nombre: 'Inicio', icono: 'bi-house', ruta: '/staff/' }];
   const BASE_END = [
     { id: 'equipo', nombre: 'Equipo', icono: 'bi-people', ruta: '/staff/equipo.html' },
   ];
@@ -49,7 +49,7 @@
     // «IA» va abajo, junto a Equipo; «Marca» tiene su propia pantalla en el menú (módulo central de Diwilo Modulos)
     const iaMod = me.modules.find((m) => m.id === 'ai');
     const FOOT = [...BASE_END, ...(iaMod ? [iaMod] : [])];
-    const mods = [...BASE_START, ...me.modules.filter((m) => !m.oculto && !['ai', 'dashboard', 'proyectos'].includes(m.id)).sort((a, b) => a.orden - b.orden), ...FOOT];
+    const mods = [...BASE_START, ...me.modules.filter((m) => !m.oculto && m.id !== 'ai' && m.id !== 'dashboard').sort((a, b) => a.orden - b.orden), ...FOOT];
     const initials = (me.user.name || me.user.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
     const logo = me.settings.logo ? `<img src="${esc(me.settings.logo)}" alt="">` : esc(me.business.name.trim()[0] || 'D').toUpperCase();
     const canManage = RANK[me.role] >= RANK.admin;
@@ -225,18 +225,15 @@
 
   window.DW = { ready, applyTheme };
 
-  // Cabecera de agente en los módulos propios que no traen tarjetas de estadísticas: su agente, estadísticas en líneas pequeñas y el chat.
-  // (Eventos y Reposiciones la montan ellos mismos con sus tarjetas.) Las estadísticas salen de /api/academia/metricas.
-  const CAB = { estudiantes: ['estudiantes', 'matriculas'], cursos: ['cursos', 'clases_hoy', 'asistencia', 'riesgo', 'notas'], cuotas: ['recaudo', 'por_cobrar', 'vencido'], certificaciones: [], asesorias: [], material: [], profesionales: [] };
+  // Cabecera de agente en los módulos propios: su agente de IA (con su estrategia editable) y el chat. Los tableros los pinta cada página.
+  const CAB = { proyectos: [], estrategia: [], planificacion: [], ejecucion: [], control: [], cierre: [] };
   ready.then(async (me) => {
     const main = document.querySelector('main[data-modulo]'), id = main?.dataset.modulo;
     if (!id || !CAB[id] || !me?.pageAllowed) return;
-    const C = window.App.Crud, FMT = { money: C.money, num: C.num, pct: (v) => (v == null ? '—' : `${v}%`), nota: (v) => (v == null ? '—' : Number(v).toFixed(1)) };
     const host = document.createElement('div');
     (main.querySelector('.dw-page-head') || main.firstElementChild).after(host);
-    const [met] = await Promise.all([CAB[id].length ? window.App.api('/api/academia/metricas').catch(() => null) : null,
-      window.DwAgenteMod ? 0 : new Promise((ok) => { const s = document.createElement('script'); s.src = '/m/agentemod.js'; s.onload = s.onerror = ok; document.head.appendChild(s); })]);
-    const stats = (met?.tiles || []).filter((t) => CAB[id].includes(t.id)).map((t) => [t.titulo, (FMT[t.fmt] || String)(t.valor), t.detalle || '', t.icono]);
+    if (!window.DwAgenteMod) await new Promise((ok) => { const s = document.createElement('script'); s.src = '/m/agentemod.js'; s.onload = s.onerror = ok; document.head.appendChild(s); });
+    const stats = [];
     if (window.DwAgenteMod) window.DwAgenteMod.montar(host, { modulo: id, stats }); else host.remove();
   }).catch(() => {});
 })();

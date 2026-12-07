@@ -1,39 +1,54 @@
+// CD PMO PMI (cdpmopmi.diwilo.com). Construida con la Fábrica de Apps Diwilo sobre la base de CD Academia.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cdpmopmi",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+
+  // Solo se publica en su dominio. Diwilo Web la administra por service binding (RPC), sin pasar por internet.
   "workers_dev": false,
   "preview_urls": false,
+  "routes": [{ "pattern": "cdpmopmi.diwilo.com", "custom_domain": true }],
+
+  // Conserva las variables cargadas en el dashboard en cada deploy.
   "keep_vars": true,
-  "routes": [
-    { "pattern": "cdpmopmi.diwilo.com", "custom_domain": true }
-  ],
+
+  // En Workers Builds (WORKERS_CI=1) aplica las migraciones de D1 pendientes antes de desplegar.
+  "build": {
+    "command": "sh -c 'if [ -n \"$WORKERS_CI\" ]; then npx wrangler d1 migrations apply cdpmopmi --remote; fi'"
+  },
+
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": [
-      "/", "/admin/*", "/api/*", "/staff/*", "/m/*",
-      "/l/*", "/c/*", "/chat/*", "/v1/*", "/validar/*"
-    ]
+    // Pasan por el Worker: login y panel de cada negocio (/<dirección>), páginas del negocio (exigen sesión), API y MCP. Los archivos estáticos (css, js, íconos…) se sirven directo.
+    "run_worker_first": ["/*", "!/css/*", "!/js/*", "!/icons/*", "!/assets/*", "!/manifest.json", "!/sw.js", "!/privacidad", "!/dmca", "!/404.html"]
   },
-  "services": [
-    { "binding": "MODULOS", "service": "diwilo-modulos", "entrypoint": "Modulos" }
-  ],
+
+  // Tareas diarias de los módulos (gastos recurrentes, automatizaciones…): 3:00 a. m. en Colombia.
+  "triggers": { "crons": ["0 8 * * *"] },
+
+  // Llave pública de Cloudflare Turnstile (el secret va aparte: npx wrangler secret put TURNSTILE_SECRET_KEY).
+  // Esta es la de PRUEBA de Cloudflare (siempre pasa): cámbiala por la del widget de cdpmopmi.diwilo.com.
+  "vars": { "DIWILO_APP": "pmopmi", "TURNSTILE_SITE_KEY": "0x4AAAAAAFXxFD-ScxJkbMkF" },
+
+  // Archivos del negocio (logo y documentos), siempre con el prefijo <business_id>/.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "cdpmopmi-files" }],
+
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "cdpmopmi",
-      "database_id": "6dc069e1-e60c-472f-a693-1a3f48d29b66",
+      "database_id": "PENDIENTE",
       "migrations_dir": "migrations"
     }
   ],
-  "vars": {
-    "DIWILO_APP": "pmopmi",
-    "APP_NAME": "PMO PMI",
-    "DEFAULT_COUNTRY_CODE": "57",
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
-  }
+
+  // Sin secretos para Diwilo: la administración llega por RPC (export class Platform en src/index.js).
+
+  // Módulos horizontales (Finanzas, Marketing): Worker central «Diwilo Modulos» por RPC (modulos.app.json → "centrales").
+  "services": [{ "binding": "MODULOS", "service": "diwilo-modulos", "entrypoint": "Modulos" }]
 }

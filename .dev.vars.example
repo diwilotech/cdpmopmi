@@ -1,2 +1,0 @@
-# Claves de prueba de Cloudflare Turnstile. Reemplaza con tu secret local solo si usas un widget propio.
-TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

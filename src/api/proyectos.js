@@ -1,0 +1,218 @@
+// Proyectos: el portafolio y la ficha 360 de cada proyecto (todo lo de los cinco bloques en un solo lugar).
+//   CRUD /api/proyectos/proyectos            (crear: cualquiera del equipo, queda como PM; editar: sus PM, propietario o admin; borrar: propietario o admin)
+//   GET  /api/proyectos/lista                 selector de proyectos para todas las páginas (con «editable»)
+//   GET  /api/proyectos/personas              personas del negocio (para elegir PM y responsables)
+//   GET  /api/proyectos/tablero               dashboard general de la PMO (KPIs, estados, salud, presupuesto, alertas, sugerencias)
+//   GET  /api/proyectos/:id/ficha             ficha 360
+//   PUT  /api/proyectos/:id/pms               PM del proyecto { user_ids: [...] }
+//   GET  /api/proyectos/csv                   portafolio en CSV
+import { json, readJson, HttpError } from '../lib/http.js';
+import { crud, all, one, today } from '../lib/crud.js';
+import { audit } from '../lib/audit.js';
+import { ESTADOS, FASES, ACTIVOS, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo } from '../lib/pmo.js';
+
+const MOD = 'proyectos';
+const CODIGO = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
+
+async function validar(c, row, before = {}) {
+  if ('codigo' in row) {
+    row.codigo = String(row.codigo || '').trim().toUpperCase().replace(/\s+/g, '-');
+    if (!CODIGO.test(row.codigo)) throw new HttpError(400, 'El código usa letras, números, guion o punto (máx. 30)');
+    const otro = await one(c.env, 'SELECT id FROM pm_proyectos WHERE business_id = ? AND codigo = ? AND id <> ?', c.businessId, row.codigo, before.id || 0);
+    if (otro) throw new HttpError(409, `Ya existe un proyecto con el código ${row.codigo}`);
+  }
+  const ini = row.fecha_inicio ?? before.fecha_inicio, fin = row.fecha_fin ?? before.fecha_fin;
+  if (ini && fin && fin < ini) throw new HttpError(400, 'La fecha de fin no puede ser antes del inicio');
+  for (const k of ['peso_tiempo', 'peso_costo', 'peso_metodo']) if (k in row && row[k] != null && (row[k] < 0 || row[k] > 100)) throw new HttpError(400, 'Los pesos van de 0 a 100');
+  for (const k of ['cierre_cumplimiento', 'cierre_satisfaccion']) if (k in row && row[k] != null && (row[k] < 0 || row[k] > 100)) throw new HttpError(400, 'Los porcentajes van de 0 a 100');
+  if ('puntajes' in row && row.puntajes != null) {
+    const p = parse(row.puntajes, null);
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw new HttpError(400, 'Puntajes no válidos');
+    const limpio = {};
+    for (const [k, v] of Object.entries(p)) { const n = Number(v); if (!(n >= 0 && n <= 5)) throw new HttpError(400, 'Cada puntaje va de 0 a 5'); limpio[Number(k)] = n; }
+    row.puntajes = JSON.stringify(limpio);
+    const crit = await all(c.env, "SELECT id, peso, activo FROM pm_catalogos WHERE business_id = ? AND tipo = 'criterio'", c.businessId);
+    row.prioridad = prioridad(crit, limpio);
+  }
+}
+
+async function miembros(c) {
+  return all(c.env, `SELECT u.id, COALESCE(NULLIF(u.name, ''), u.email) AS nombre, u.email, m.role FROM memberships m JOIN users u ON u.id = m.user_id
+    WHERE m.business_id = ? ORDER BY nombre`, c.businessId);
+}
+
+async function ponerPMs(c, proyectoId, ids) {
+  const validos = new Set((await miembros(c)).map((m) => m.id));
+  const lista = [...new Set((Array.isArray(ids) ? ids : []).map(String))].slice(0, 20);
+  for (const id of lista) if (!validos.has(id)) throw new HttpError(400, 'Uno de los PM no pertenece a este negocio');
+  const t = Date.now();
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM pm_proyecto_pms WHERE business_id = ? AND proyecto_id = ?').bind(c.businessId, proyectoId),
+    ...lista.map((u) => c.env.DB.prepare('INSERT INTO pm_proyecto_pms (business_id, proyecto_id, user_id, agregado_por, created_at) VALUES (?, ?, ?, ?, ?)').bind(c.businessId, proyectoId, u, c.session.user_id, t)),
+  ]);
+  return lista;
+}
+
+async function pmsDe(c) {
+  const rows = await all(c.env, `SELECT p.proyecto_id, u.id, COALESCE(NULLIF(u.name, ''), u.email) AS nombre FROM pm_proyecto_pms p JOIN users u ON u.id = p.user_id WHERE p.business_id = ?`, c.businessId);
+  const m = new Map();
+  for (const r of rows) { if (!m.has(r.proyecto_id)) m.set(r.proyecto_id, []); m.get(r.proyecto_id).push({ id: r.id, nombre: r.nombre }); }
+  return m;
+}
+
+export const ENTITIES = {
+  proyectos: {
+    table: 'pm_proyectos', label: 'el proyecto', title: 'nombre', search: ['codigo', 'nombre', 'sponsor', 'cliente'], order: 'CASE estado WHEN \'cerrado\' THEN 2 WHEN \'cancelado\' THEN 3 ELSE 1 END, prioridad DESC, codigo',
+    crear: 'tenant', borrar: 'manager',
+    refs: { portafolio_id: 'pm_portafolios', programa_id: 'pm_portafolios', objetivo_id: 'pm_objetivos', plataforma_id: 'pm_catalogos', area_id: 'pm_catalogos', tipo_inversion_id: 'pm_catalogos' },
+    fields: {
+      codigo: 'text!', nombre: 'text!', estado: ESTADOS, fase: FASES,
+      portafolio_id: 'int', programa_id: 'int', objetivo_id: 'int', plataforma_id: 'int', area_id: 'int', tipo_inversion_id: 'int',
+      sponsor: 'text', cliente: 'text', descripcion: 'long', objetivo_general: 'long', objetivos_especificos: 'long',
+      alcance: 'long', incluye: 'long', excluye: 'long', supuestos: 'long', restricciones: 'long', criterios_exito: 'long',
+      fecha_inicio: 'date', fecha_fin: 'date', presupuesto: 'money', puntajes: 'doc',
+      peso_tiempo: 'int', peso_costo: 'int', peso_metodo: 'int',
+      cierre_fecha: 'date', cierre_resultado: 'long', cierre_cumplimiento: 'int', cierre_satisfaccion: 'int', cierre_aceptado_por: 'text',
+    },
+    async beforeCreate(c, row) { await validar(c, row); row.creado_por = c.session.user_id; },
+    async afterCreate(c, id, row, body) {
+      // PM: los que se eligieron; si no, quien lo crea
+      const pms = Array.isArray(c._body?.pms) && c._body.pms.length ? c._body.pms : [c.session.user_id];
+      await ponerPMs(c, id, esManager(c) ? pms : [...new Set([c.session.user_id, ...pms])]);
+      // La metodología del negocio se copia como entregables del proyecto
+      const plant = await all(c.env, "SELECT nombre, fase, detalle FROM pm_catalogos WHERE business_id = ? AND tipo = 'plantilla' AND activo = 1 ORDER BY orden", c.businessId);
+      if (plant.length) {
+        const t = Date.now();
+        await c.env.DB.batch(plant.map((x) => c.env.DB.prepare('INSERT INTO pm_entregables (business_id, proyecto_id, fase, nombre, descripcion, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(c.businessId, id, FASES.includes(x.fase) ? x.fase : 'inicio', x.nombre, x.detalle, t, t)));
+      }
+      await historial(c, id, `Creó el proyecto ${row.codigo}`, 'bi-flag');
+    },
+    async beforeUpdate(c, row, before) {
+      await exigirEditar(c, before.id);
+      // Solo el propietario o un administrador aprueban, cancelan o cierran un proyecto
+      if (row.estado && row.estado !== before.estado && ['aprobado', 'cancelado'].includes(row.estado) && !esManager(c)) throw new HttpError(403, 'Aprobar o cancelar un proyecto es del propietario o un administrador');
+      await validar(c, row, before);
+    },
+    async afterUpdate(c, id, row, before) {
+      if (row.estado && row.estado !== before.estado) await historial(c, id, `Cambió el estado a ${row.estado.replace(/_/g, ' ')}`, 'bi-signpost');
+      else if (row.fase && row.fase !== before.fase) await historial(c, id, `Pasó a la fase de ${row.fase}`, 'bi-signpost-split');
+      else await historial(c, id, 'Actualizó la ficha del proyecto', 'bi-pencil');
+    },
+    async beforeDelete(c, before) {
+      const hijos = ['pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms'];
+      const keys = await all(c.env, 'SELECT archivo_key FROM pm_entregables WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id);
+      await c.env.DB.batch(hijos.map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE business_id = ? AND proyecto_id = ?`).bind(c.businessId, before.id)));
+      if (c.env.FILES) for (const k of keys) await c.env.FILES.delete(k.archivo_key).catch(() => {});
+    },
+    async decorate(c, rows) {
+      const [ind, pms, ed] = await Promise.all([indicadores(c.env, c.businessId), pmsDe(c), editables(c)]);
+      return rows.map((p) => ({ ...p, puntajes: parse(p.puntajes, {}), pms: pms.get(p.id) || [], editable: !ed || ed.has(p.id), ind: ind.get(p.id) || null }));
+    },
+  },
+};
+
+const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+export async function tablero(c) {
+  await asegurarCatalogo(c.env, c.businessId);
+  const [proys, ind, pms, cat, costosMes] = await Promise.all([
+    all(c.env, 'SELECT * FROM pm_proyectos WHERE business_id = ?', c.businessId),
+    indicadores(c.env, c.businessId), pmsDe(c),
+    all(c.env, "SELECT id, tipo, nombre FROM pm_catalogos WHERE business_id = ? AND tipo IN ('plataforma','area','tipo_inversion')", c.businessId),
+    all(c.env, 'SELECT mes, SUM(presupuesto) p, SUM(ejecutado) e FROM pm_costos WHERE business_id = ? GROUP BY mes ORDER BY mes', c.businessId),
+  ]);
+  const nombreCat = new Map(cat.map((x) => [x.id, x.nombre]));
+  const activos = proys.filter((p) => ACTIVOS.includes(p.estado));
+  const I = (p) => ind.get(p.id) || {};
+  const sum = (arr, f) => arr.reduce((s, x) => s + (f(x) || 0), 0);
+  const bac = sum(activos, (p) => I(p).bac), ac = sum(activos, (p) => I(p).ac), ev = sum(activos, (p) => I(p).ev), pv = sum(activos, (p) => I(p).pv);
+  const conAvance = activos.filter((p) => I(p).avance_real != null);
+  const avance = conAvance.length ? Math.round(sum(conAvance, (p) => I(p).avance_real * (I(p).bac || 1)) / sum(conAvance, (p) => I(p).bac || 1)) : null;
+  const sem = { verde: 0, amarillo: 0, rojo: 0 };
+  for (const p of activos) if (sem[I(p).semaforo] != null) sem[I(p).semaforo]++;
+  const al = alertas(proys, ind);
+  // Sugerencias proactivas (qué hacer hoy y por qué)
+  const sug = [];
+  const peor = activos.filter((p) => I(p).salud != null).sort((a, b) => I(a).salud - I(b).salud)[0];
+  if (peor && I(peor).salud < 90) sug.push({ icono: 'bi-lightbulb', texto: `Revisa ${peor.codigo} (${peor.nombre}): salud ${I(peor).salud}%. ${I(peor).spi != null && I(peor).spi < 0.9 ? 'Va atrasado frente al plan; ajusta el cronograma o suma recursos.' : I(peor).cpi != null && I(peor).cpi < 0.9 ? 'Gasta más de lo que avanza; revisa los costos.' : 'Tiene entregables de la metodología sin aprobar.'}`, ruta: `/staff/proyectos.html#p=${peor.id}` });
+  const sinPM = activos.filter((p) => !(pms.get(p.id) || []).length);
+  if (sinPM.length) sug.push({ icono: 'bi-person-plus', texto: `${sinPM.length} proyecto(s) activo(s) sin PM asignado: ${sinPM.slice(0, 3).map((p) => p.codigo).join(', ')}.`, ruta: '/staff/proyectos.html' });
+  const propuestas = proys.filter((p) => p.estado === 'propuesta').sort((a, b) => (b.prioridad || 0) - (a.prioridad || 0));
+  if (propuestas.length) sug.push({ icono: 'bi-sort-down', texto: `Hay ${propuestas.length} propuesta(s) por decidir; la de mayor prioridad es ${propuestas[0].codigo}${propuestas[0].prioridad != null ? ` (${propuestas[0].prioridad} pts)` : ''}.`, ruta: '/staff/estrategia.html' });
+  const sinCierre = proys.filter((p) => p.estado === 'cerrado' && !p.cierre_resultado);
+  if (sinCierre.length) sug.push({ icono: 'bi-journal-check', texto: `${sinCierre.length} proyecto(s) cerrado(s) sin acta de resultados ni lecciones.`, ruta: '/staff/cierre.html' });
+  const porEstado = ESTADOS.map((e) => ({ estado: e, n: proys.filter((p) => p.estado === e).length, presupuesto: sum(proys.filter((p) => p.estado === e), (p) => I(p).bac) }));
+  const agrupar = (campo) => { const m = new Map(); for (const p of activos) { const k = nombreCat.get(p[campo]) || 'Sin definir'; m.set(k, (m.get(k) || 0) + (I(p).bac || 0)); } return [...m].map(([nombre, valor]) => ({ nombre, valor })).sort((a, b) => b.valor - a.valor); };
+  // Curva S del portafolio: presupuesto vs. ejecutado acumulado por mes
+  let ap = 0, ae = 0;
+  const curva = costosMes.map((m) => ({ mes: m.mes, plan: (ap += m.p), real: m.mes <= today().slice(0, 7) ? (ae += m.e) : null }));
+  return {
+    kpis: { total: proys.length, activos: activos.length, propuestas: propuestas.length, cerrados: proys.filter((p) => p.estado === 'cerrado').length,
+      presupuesto: bac, ejecutado: ac, valor_ganado: ev, valor_planeado: pv, avance, spi: pv ? Math.round((ev / pv) * 100) / 100 : null, cpi: ac ? Math.round((ev / ac) * 100) / 100 : null,
+      semaforo: sem, alertas: al.length },
+    por_estado: porEstado, por_plataforma: agrupar('plataforma_id'), por_tipo: agrupar('tipo_inversion_id'),
+    proyectos: proys.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, fase: p.fase, prioridad: p.prioridad, fecha_fin: p.fecha_fin, pms: (pms.get(p.id) || []).map((x) => x.nombre), ...I(p) })),
+    curva, alertas: al.slice(0, 30), sugerencias: sug,
+  };
+}
+
+export async function ficha(c, id) {
+  const p = await one(c.env, 'SELECT * FROM pm_proyectos WHERE id = ? AND business_id = ?', id, c.businessId);
+  if (!p) throw new HttpError(404, 'Proyecto no encontrado');
+  const q = (t, order = 'id') => all(c.env, `SELECT * FROM ${t} WHERE business_id = ? AND proyecto_id = ? ORDER BY ${order}`, c.businessId, id);
+  const [ind, pms, tareas, costos, recursos, entregables, riesgos, cambios, auditorias, lecciones, beneficios, evaluaciones, hist, cat, port, objs] = await Promise.all([
+    indicadores(c.env, c.businessId, id),
+    all(c.env, 'SELECT u.id, COALESCE(NULLIF(u.name, \'\'), u.email) AS nombre, u.email FROM pm_proyecto_pms p JOIN users u ON u.id = p.user_id WHERE p.business_id = ? AND p.proyecto_id = ?', c.businessId, id),
+    q('pm_tareas', 'orden, inicio, id'), q('pm_costos', 'mes, tipo'), q('pm_recursos', 'nombre'), q('pm_entregables', "CASE fase WHEN 'inicio' THEN 1 WHEN 'planificacion' THEN 2 WHEN 'ejecucion' THEN 3 WHEN 'control' THEN 4 ELSE 5 END, id"),
+    q('pm_riesgos', 'probabilidad * impacto DESC'), q('pm_cambios', 'id DESC'), q('pm_auditorias', 'fecha DESC'), q('pm_lecciones', 'id DESC'), q('pm_beneficios', 'id'), q('pm_evaluaciones', 'id DESC'),
+    all(c.env, 'SELECT ts, autor, icono, texto FROM pm_historial WHERE business_id = ? AND proyecto_id = ? ORDER BY ts DESC LIMIT 80', c.businessId, id),
+    all(c.env, 'SELECT id, tipo, nombre FROM pm_catalogos WHERE business_id = ?', c.businessId),
+    all(c.env, 'SELECT id, tipo, nombre FROM pm_portafolios WHERE business_id = ?', c.businessId),
+    all(c.env, 'SELECT id, nombre FROM pm_objetivos WHERE business_id = ?', c.businessId),
+  ]);
+  const nom = (arr, x) => arr.find((r) => r.id === x)?.nombre || null;
+  return {
+    proyecto: { ...p, puntajes: parse(p.puntajes, {}), plataforma: nom(cat, p.plataforma_id), area: nom(cat, p.area_id), tipo_inversion: nom(cat, p.tipo_inversion_id),
+      portafolio: nom(port, p.portafolio_id), programa: nom(port, p.programa_id), objetivo: nom(objs, p.objetivo_id) },
+    editable: await puedeEditar(c, id), ind: ind.get(id), pms,
+    tareas, costos, recursos, entregables, riesgos, cambios, auditorias, lecciones, beneficios,
+    evaluaciones: evaluaciones.map((e) => ({ ...e, flujos: parse(e.flujos, []) })), historial: hist,
+  };
+}
+
+export function routes(r) {
+  const api = crud(r, { base: '/api/proyectos', modulo: MOD, entities: ENTITIES });
+  // El POST necesita ver «pms» del cuerpo (lib/crud no lo pasa a afterCreate): se guarda en c._body
+  const post = r.routes.find((x) => x.method === 'POST' && x.re.test('/api/proyectos/proyectos'));
+  post.handler = async (c) => { c._body = await readJson(c.req); return json(await api.create(c, 'proyectos', c._body), 201); };
+
+  r.get('/api/proyectos/lista', 'tenant', async (c) => {
+    await asegurarCatalogo(c.env, c.businessId);
+    const ed = await editables(c);
+    const rows = await all(c.env, "SELECT id, codigo, nombre, estado, fase, fecha_inicio, fecha_fin FROM pm_proyectos WHERE business_id = ? ORDER BY CASE WHEN estado IN ('cerrado','cancelado') THEN 1 ELSE 0 END, codigo", c.businessId);
+    return json({ proyectos: rows.map((p) => ({ ...p, editable: !ed || ed.has(p.id) })), puede_crear: !c.readOnly, es_manager: esManager(c) });
+  });
+  r.get('/api/proyectos/personas', 'tenant', async (c) => json({ personas: await miembros(c) }));
+  r.get('/api/proyectos/tablero', `tenant:${MOD}`, async (c) => json(await tablero(c)));
+  r.get('/api/proyectos/csv', `tenant:${MOD}`, async (c) => {
+    const [proys, ind, pms] = await Promise.all([all(c.env, 'SELECT * FROM pm_proyectos WHERE business_id = ? ORDER BY codigo', c.businessId), indicadores(c.env, c.businessId), pmsDe(c)]);
+    const head = ['Código', 'Proyecto', 'Estado', 'Fase', 'PM', 'Inicio', 'Fin', 'Presupuesto', 'Ejecutado', 'Avance real %', 'Avance plan %', 'SPI', 'CPI', 'Metodología %', 'Salud %', 'Prioridad', 'Riesgos abiertos'];
+    const lines = [head, ...proys.map((p) => { const i = ind.get(p.id) || {}; return [p.codigo, p.nombre, p.estado, p.fase, (pms.get(p.id) || []).map((x) => x.nombre).join(' / '), p.fecha_inicio, p.fecha_fin, i.bac, i.ac, i.avance_real, i.avance_plan, i.spi, i.cpi, i.metodo, i.salud, p.prioridad, i.riesgos_abiertos]; })];
+    await audit(c, 'Exportó el portafolio en CSV', { modulo: MOD });
+    return new Response('﻿' + lines.map((l) => l.map(csvCell).join(';')).join('\n'), { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="portafolio-${today()}.csv"` } });
+  });
+  r.get('/api/proyectos/:id/ficha', `tenant:${MOD}`, async (c) => json(await ficha(c, Number(c.params.id) || 0)));
+  r.put('/api/proyectos/:id/pms', `tenant:${MOD}`, async (c) => {
+    const p = await exigirEditar(c, c.params.id);
+    const body = await readJson(c.req);
+    let ids = Array.isArray(body.user_ids) ? body.user_ids : [];
+    // Un PM no se puede quitar a sí mismo de la lista si no es administrador (no perdería el acceso sin querer)
+    if (!esManager(c) && !ids.includes(c.session.user_id)) ids = [c.session.user_id, ...ids];
+    if (!ids.length) throw new HttpError(400, 'El proyecto necesita al menos un PM');
+    const lista = await ponerPMs(c, p.id, ids);
+    await historial(c, p.id, `Actualizó los PM del proyecto (${lista.length})`, 'bi-people');
+    await audit(c, `Cambió los PM de «${p.nombre}»`, { modulo: MOD });
+    return json({ ok: true });
+  });
+}

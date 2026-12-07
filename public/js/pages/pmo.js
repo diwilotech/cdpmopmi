@@ -1,0 +1,457 @@
+// Piezas comunes de PMO PMI para todas las páginas: listas (catálogos, proyectos, personas), chips de estado y semáforo,
+// selector de proyecto (#p=<id>), tablas de cada entidad (con sus campos), Gantt, matriz de riesgos, informe imprimible
+// y la ficha 360 del proyecto (todo lo de los cinco bloques en pestañas). Usa App.Crud (tablas y formularios) y /m/dwviz.js (gráficas).
+(function () {
+  const { api, esc, toast, confirm, modal } = window.App;
+  const C = window.App.Crud;
+  const money = C.money, day = C.day;
+
+  // ---------- catálogos de valores ----------
+  const ESTADOS = { propuesta: ['Propuesta', 'secondary'], aprobado: ['Aprobado', 'info'], en_ejecucion: ['En ejecución', 'primary'], en_pausa: ['En pausa', 'warning'], cerrado: ['Cerrado', 'success'], cancelado: ['Cancelado', 'dark'] };
+  const FASES = { inicio: 'Inicio', planificacion: 'Planificación', ejecucion: 'Ejecución', control: 'Monitoreo y control', cierre: 'Cierre' };
+  const T_TAREA = { pendiente: ['Pendiente', 'secondary'], en_curso: ['En curso', 'primary'], bloqueada: ['Bloqueada', 'danger'], hecha: ['Hecha', 'success'] };
+  const T_ENT = { pendiente: ['Pendiente', 'secondary'], en_curso: ['En curso', 'primary'], en_revision: ['En revisión', 'warning'], aprobado: ['Aprobado', 'success'], rechazado: ['Rechazado', 'danger'], no_aplica: ['No aplica', 'light'] };
+  const T_CAL = { sin_revisar: ['Sin revisar', 'light'], cumple: ['Cumple', 'success'], no_cumple: ['No cumple', 'danger'] };
+  const T_RIESGO = { identificado: ['Identificado', 'secondary'], en_tratamiento: ['En tratamiento', 'primary'], materializado: ['Materializado', 'danger'], cerrado: ['Cerrado', 'success'] };
+  const T_CAMBIO = { solicitado: ['Solicitado', 'secondary'], en_analisis: ['En análisis', 'warning'], aprobado: ['Aprobado', 'success'], rechazado: ['Rechazado', 'danger'], implementado: ['Implementado', 'info'] };
+  const T_AUD = { planeada: ['Planeada', 'secondary'], en_curso: ['En curso', 'primary'], con_hallazgos: ['Con hallazgos', 'warning'], cerrada: ['Cerrada', 'success'] };
+  const T_BEN = { esperado: ['Esperado', 'secondary'], en_medicion: ['En medición', 'primary'], logrado: ['Logrado', 'success'], parcial: ['Parcial', 'warning'], no_logrado: ['No logrado', 'danger'] };
+  const opts = (o) => Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
+  const chip = (map, k) => { const [l, t] = map[k] || [k || '—', 'light']; return `<span class="badge rounded-pill text-bg-${t}">${esc(l)}</span>`; };
+  const estado = (e) => chip(ESTADOS, e);
+  const nivel = (p, i) => { const n = (p || 0) * (i || 0); return n >= 15 ? ['Alto', 'danger', n] : n >= 8 ? ['Medio', 'warning', n] : ['Bajo', 'success', n]; };
+  const nivelChip = (p, i) => { const [l, t, n] = nivel(p, i); return `<span class="badge text-bg-${t}">${l} · ${n}</span>`; };
+  const SEM = { verde: ['#16a34a', 'En regla'], amarillo: ['#d97706', 'Atención'], rojo: ['#dc2626', 'En riesgo'], gris: ['#94a3b8', 'Sin seguimiento'] };
+  const semaforo = (ind) => { const s = ind?.semaforo || 'gris'; const [c, l] = SEM[s]; return `<span class="pm-sem" title="${esc(l)}"><i style="background:${c}"></i>${ind?.salud != null ? `${ind.salud}%` : esc(l)}</span>`; };
+  const pct = (v) => (v == null ? '—' : `${v}%`);
+  const ratio = (v) => (v == null ? '—' : Number(v).toFixed(2).replace('.', ','));
+
+  const st = document.createElement('style');
+  st.textContent = `.pm-sem{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.85rem}.pm-sem i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.pm-gantt{display:grid;grid-template-columns:minmax(140px,32%) 1fr;font-size:.82rem;border:1px solid var(--bs-border-color);border-radius:12px;overflow:hidden}
+.pm-gantt .h{background:rgba(var(--bs-body-color-rgb),.04);padding:6px 10px;font-weight:600;border-bottom:1px solid var(--bs-border-color)}
+.pm-gantt .g{grid-column:1/-1;padding:6px 10px;font-weight:600;background:rgba(var(--bs-body-color-rgb),.03);border-bottom:1px solid var(--bs-border-color)}
+.pm-gantt .n{padding:6px 10px;border-bottom:1px solid var(--bs-border-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.pm-gantt .b{position:relative;border-bottom:1px solid var(--bs-border-color);border-left:1px solid var(--bs-border-color);min-height:30px}
+.pm-gantt .bar{position:absolute;top:7px;height:16px;border-radius:6px;background:color-mix(in srgb,var(--dw-p,#4f46e5) 28%,transparent);overflow:hidden;cursor:pointer}
+.pm-gantt .bar i{display:block;height:100%;background:var(--dw-p,#4f46e5)}.pm-gantt .bar.late{outline:2px solid #dc2626}
+.pm-gantt .hito{position:absolute;top:8px;width:14px;height:14px;transform:rotate(45deg);background:#d97706;margin-left:-7px}
+.pm-gantt .hoy{position:absolute;top:0;bottom:0;width:2px;background:#dc2626;opacity:.6}
+.pm-mat{display:grid;grid-template-columns:28px repeat(5,1fr);gap:4px;font-size:.78rem;max-width:420px}
+.pm-mat .c{aspect-ratio:1.4;border-radius:8px;display:grid;place-items:center;font-weight:700;color:#fff}
+.pm-mat .l{display:grid;place-items:center;color:var(--bs-secondary-color)}
+.pm-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+.pm-head h2{font-size:1.25rem;margin:0}.pm-head .meta{font-size:.85rem;color:var(--bs-secondary-color)}
+.pm-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}.pm-tabs .btn{white-space:nowrap}
+.pm-dl{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:6px 12px;font-size:.88rem}.pm-dl dt{color:var(--bs-secondary-color);font-weight:500}.pm-dl dd{margin:0;white-space:pre-wrap}
+.pm-sug{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;border:1px dashed var(--dw-p,#4f46e5);margin-bottom:8px;font-size:.9rem;background:color-mix(in srgb,var(--dw-p,#4f46e5) 6%,transparent)}
+.pm-al{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--bs-border-color);margin-bottom:6px;font-size:.88rem;color:inherit;text-decoration:none}
+.pm-al.urgente{border-color:#dc2626}.pm-al i{font-size:1.05rem}.pm-al.urgente i{color:#dc2626}.pm-al.aviso i{color:#d97706}
+@media print{.dw-shell,#dw-shell,.pm-noprint,.dw-topbar,.dw-side{display:none!important}}`;
+  document.head.appendChild(st);
+
+  // ---------- datos compartidos ----------
+  let _todo, _lista, _personas;
+  const todo = (f) => ((!_todo || f) ? (_todo = api('/api/pmo/todo')) : _todo);
+  const lista = (f) => ((!_lista || f) ? (_lista = api('/api/proyectos/lista')) : _lista);
+  const personas = () => (_personas ||= api('/api/proyectos/personas').then((d) => d.personas).catch(() => []));
+  const viz = () => (window.DwViz ? Promise.resolve(window.DwViz) : new Promise((ok) => { const s = document.createElement('script'); s.src = '/m/dwviz.js'; s.onload = () => ok(window.DwViz); s.onerror = () => ok(null); document.head.appendChild(s); }));
+  const nombreP = (L, id) => { const p = L.proyectos.find((x) => x.id === id); return p ? `<a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none fw-semibold">${esc(p.codigo)}</a>` : `#${id}`; };
+
+  // Proyecto elegido en la dirección (#p=<id>)
+  const getP = () => Number(new URLSearchParams(location.hash.slice(1)).get('p')) || null;
+  const setP = (id) => { const h = new URLSearchParams(location.hash.slice(1)); if (id) h.set('p', id); else h.delete('p'); history.replaceState(null, '', `${location.pathname}${location.search}${h.toString() ? `#${h}` : ''}`); };
+
+  // Selector de proyecto: «Todos» o uno. onChange(id|null)
+  async function selector(el, { todos = true, onChange }) {
+    const L = await lista();
+    const cur = getP();
+    el.innerHTML = `<div class="d-flex align-items-center gap-2 mb-3 pm-noprint"><i class="bi bi-kanban text-body-secondary"></i>
+      <select class="form-select" style="max-width:420px" aria-label="Proyecto">${todos ? '<option value="">Todos los proyectos</option>' : ''}
+      ${L.proyectos.map((p) => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.codigo)} · ${esc(p.nombre)}${['cerrado', 'cancelado'].includes(p.estado) ? ` (${ESTADOS[p.estado][0].toLowerCase()})` : ''}</option>`).join('')}</select></div>`;
+    const s = el.querySelector('select');
+    if (!todos && !cur && L.proyectos[0]) { s.value = L.proyectos[0].id; setP(L.proyectos[0].id); }
+    s.onchange = () => { setP(Number(s.value) || null); onChange(Number(s.value) || null); };
+    return Number(s.value) || null;
+  }
+
+  // ---------- campos de cada entidad (formularios de App.Crud) ----------
+  const P = (L) => ({ k: 'proyecto_id', label: 'Proyecto', type: 'select', required: true, options: [['', 'Elige…'], ...L.proyectos.filter((p) => p.editable && !['cerrado', 'cancelado'].includes(p.estado)).map((p) => [p.id, `${p.codigo} · ${p.nombre}`])] });
+  const catOpts = (arr, vacio = '—') => [['', vacio], ...(arr || []).filter((x) => x.activo !== 0).map((x) => [x.id, x.nombre])];
+  const escala = (k, label) => ({ k, label, type: 'select', options: [['', '—'], ['1', '1 · Muy bajo'], ['2', '2 · Bajo'], ['3', '3 · Medio'], ['4', '4 · Alto'], ['5', '5 · Muy alto']] });
+  const CAMPOS = {
+    tareas: (L, X) => [P(L), { k: 'nombre', label: 'Tarea', required: true }, { k: 'grupo', label: 'Grupo o paquete de trabajo', placeholder: 'Diseño, Construcción…' },
+      { k: 'responsable', label: 'Responsable' }, { k: 'inicio', label: 'Inicio', type: 'date' }, { k: 'fin', label: 'Fin', type: 'date' },
+      { k: 'avance', label: 'Avance %', type: 'int', default: 0 }, { k: 'estado', label: 'Estado', type: 'select', options: opts(T_TAREA) },
+      { k: 'depende_de', label: 'Depende de', type: 'select', options: [['', 'Ninguna'], ...(X.tareas || []).map((t) => [t.id, t.nombre])] },
+      { k: 'hito', label: 'Hito', type: 'bool', check: 'Es un hito (entrega o decisión clave)' },
+      { k: 'horas_plan', label: 'Horas plan', type: 'int' }, { k: 'horas_real', label: 'Horas reales', type: 'int' }, { k: 'orden', label: 'Orden', type: 'int' }, { k: 'descripcion', label: 'Descripción', type: 'long' }],
+    costos: (L) => [P(L), { k: 'mes', label: 'Mes', type: 'month', required: true }, { k: 'tipo', label: 'Tipo', type: 'select', options: [['capex', 'CAPEX (inversión)'], ['opex', 'OPEX (gasto)']] },
+      { k: 'rubro', label: 'Rubro', placeholder: 'Licencias, mano de obra…' }, { k: 'presupuesto', label: 'Presupuesto', type: 'money' }, { k: 'ejecutado', label: 'Ejecutado', type: 'money' }, { k: 'nota', label: 'Nota', type: 'long' }],
+    recursos: (L) => [P(L), { k: 'nombre', label: 'Nombre', required: true }, { k: 'rol', label: 'Rol en el proyecto' }, { k: 'tipo', label: 'Tipo', type: 'select', options: [['interno', 'Interno'], ['externo', 'Externo'], ['proveedor', 'Proveedor']] },
+      { k: 'correo', label: 'Correo', type: 'email', hint: 'une su carga entre proyectos' }, { k: 'dedicacion', label: 'Dedicación %', type: 'int', default: 100 }, { k: 'desde', label: 'Desde', type: 'date' }, { k: 'hasta', label: 'Hasta', type: 'date' }, { k: 'costo_hora', label: 'Costo por hora', type: 'money' }],
+    entregables: (L) => [P(L), { k: 'nombre', label: 'Entregable', required: true }, { k: 'fase', label: 'Fase', type: 'select', options: opts(FASES) },
+      { k: 'responsable', label: 'Responsable' }, { k: 'fecha_compromiso', label: 'Fecha compromiso', type: 'date' }, { k: 'estado', label: 'Estado', type: 'select', options: opts(T_ENT) },
+      { k: 'descripcion', label: 'Descripción', type: 'long' }, { k: 'criterios', label: 'Criterios de aceptación (calidad)', type: 'long' }],
+    riesgos: (L, X) => [P(L), { k: 'descripcion', label: 'Riesgo', required: true, full: true }, { k: 'tipo', label: 'Tipo', type: 'select', options: [['amenaza', 'Amenaza'], ['oportunidad', 'Oportunidad']] },
+      { k: 'categoria', label: 'Categoría', type: 'select', options: [['', '—'], ...(X.cat?.categoria_riesgo || []).map((c) => [c.nombre, c.nombre])] },
+      escala('probabilidad', 'Probabilidad'), escala('impacto', 'Impacto'),
+      { k: 'estrategia', label: 'Estrategia', type: 'select', options: [['mitigar', 'Mitigar'], ['evitar', 'Evitar'], ['transferir', 'Transferir'], ['aceptar', 'Aceptar'], ['escalar', 'Escalar'], ['explotar', 'Explotar (oportunidad)'], ['mejorar', 'Mejorar (oportunidad)'], ['compartir', 'Compartir (oportunidad)']] },
+      { k: 'estado', label: 'Estado', type: 'select', options: opts(T_RIESGO) }, { k: 'responsable', label: 'Responsable' }, { k: 'fecha_revision', label: 'Próxima revisión', type: 'date' },
+      { k: 'impacto_costo', label: 'Impacto en costo', type: 'money' }, escala('prob_residual', 'Probabilidad residual'), escala('imp_residual', 'Impacto residual'),
+      { k: 'causa', label: 'Causa', type: 'long' }, { k: 'efecto', label: 'Efecto', type: 'long' }, { k: 'plan', label: 'Plan de respuesta', type: 'long' }],
+    cambios: (L) => [P(L), { k: 'titulo', label: 'Cambio solicitado', required: true, full: true }, { k: 'solicitado_por', label: 'Solicitado por' }, { k: 'fecha', label: 'Fecha', type: 'date' },
+      { k: 'impacto_dias', label: 'Impacto en días', type: 'int', hint: 'negativo si reduce' }, { k: 'impacto_costo', label: 'Impacto en costo', type: 'int', hint: 'pesos' },
+      { k: 'estado', label: 'Estado', type: 'select', options: [['solicitado', 'Solicitado'], ['en_analisis', 'En análisis']] },
+      { k: 'descripcion', label: 'Descripción', type: 'long' }, { k: 'motivo', label: 'Justificación', type: 'long' }, { k: 'impacto_alcance', label: 'Impacto en alcance y calidad', type: 'long' }],
+    auditorias: (L) => [P(L), { k: 'tipo', label: 'Tipo', type: 'select', options: [['calidad', 'Calidad'], ['proceso', 'Proceso'], ['financiera', 'Financiera'], ['cumplimiento', 'Cumplimiento'], ['tecnica', 'Técnica']] },
+      { k: 'fecha', label: 'Fecha', type: 'date' }, { k: 'auditor', label: 'Auditor' }, { k: 'estado', label: 'Estado', type: 'select', options: opts(T_AUD) }, { k: 'calificacion', label: 'Calificación (0-100)', type: 'int' },
+      { k: 'fecha_cierre', label: 'Fecha de cierre', type: 'date' }, { k: 'alcance', label: 'Alcance', type: 'long' }, { k: 'hallazgos', label: 'Hallazgos', type: 'long' }, { k: 'acciones', label: 'Acciones correctivas', type: 'long' }],
+    lecciones: (L) => [P(L), { k: 'situacion', label: 'Qué pasó', required: true, full: true }, { k: 'tipo', label: 'Tipo', type: 'select', options: [['mejora', 'Oportunidad de mejora'], ['acierto', 'Acierto (repetirlo)']] },
+      { k: 'categoria', label: 'Categoría', placeholder: 'Proveedores, alcance, comunicación…' }, { k: 'fase', label: 'Fase', type: 'select', options: [['', '—'], ...opts(FASES)] }, { k: 'fecha', label: 'Fecha', type: 'date' },
+      { k: 'aprendizaje', label: 'Qué aprendimos', type: 'long' }, { k: 'recomendacion', label: 'Recomendación para próximos proyectos', type: 'long' }],
+    beneficios: (L) => [P(L), { k: 'nombre', label: 'Beneficio', required: true }, { k: 'tipo', label: 'Tipo', type: 'select', options: [['financiero', 'Financiero'], ['operativo', 'Operativo'], ['estrategico', 'Estratégico'], ['cliente', 'Cliente'], ['social', 'Social']] },
+      { k: 'indicador', label: 'Indicador' }, { k: 'estado', label: 'Estado', type: 'select', options: opts(T_BEN) }, { k: 'linea_base', label: 'Línea base' }, { k: 'meta', label: 'Meta' },
+      { k: 'resultado', label: 'Resultado medido' }, { k: 'fecha_medicion', label: 'Fecha de medición', type: 'date' }, { k: 'valor_esperado', label: 'Valor esperado ($)', type: 'money' }, { k: 'valor_real', label: 'Valor real ($)', type: 'money' }],
+    evaluaciones: (L) => [P(L), { k: 'nombre', label: 'Escenario', required: true, placeholder: 'Caso base' }, { k: 'fecha', label: 'Fecha', type: 'date' },
+      { k: 'inversion', label: 'Inversión inicial', type: 'money' }, { k: 'tasa', label: 'Tasa de descuento anual %', default: 12 },
+      { k: 'flujos', label: 'Flujo neto por año', type: 'long', hint: 'uno por año, separados por ; o en líneas', placeholder: '40.000.000; 55.000.000; 60.000.000' }, { k: 'comentario', label: 'Comentario', type: 'long' }],
+  };
+
+  // ---------- columnas y acciones de cada entidad ----------
+  const BASE = { tareas: 'planificacion', costos: 'planificacion', recursos: 'planificacion', entregables: 'ejecucion', riesgos: 'control', cambios: 'control', auditorias: 'control', lecciones: 'cierre', beneficios: 'cierre', evaluaciones: 'cierre' };
+  const DEF = {
+    tareas: { title: 'tarea', newText: 'Nueva tarea', icon: 'bi-list-check', empty: 'Aún no hay tareas. Arma el cronograma con fechas e hitos.',
+      columns: (L) => [{ label: 'Tarea', main: true, html: (r) => `${r.hito ? '<i class="bi bi-diamond-fill text-warning me-1" title="Hito"></i>' : ''}${esc(r.nombre)}${r.grupo ? `<div class="small text-body-secondary fw-normal">${esc(r.grupo)}</div>` : ''}` },
+        { label: 'Fechas', html: (r) => `<span class="small">${day(r.inicio)} → ${day(r.fin)}</span>` }, { label: 'Avance', html: (r) => C.meter(r.avance, 100) },
+        { label: 'Estado', html: (r) => chip(T_TAREA, r.estado) + (r.fin && r.fin < C.todayCo() && r.estado !== 'hecha' ? ' <span class="badge text-bg-danger">Vencida</span>' : '') }, { label: 'Responsable', html: (r) => esc(r.responsable || '—') }],
+      filters: [{ k: 'estado', options: [['', 'Todos los estados'], ...opts(T_TAREA)] }] },
+    costos: { title: 'línea de costo', newText: 'Nueva línea', icon: 'bi-cash-coin', empty: 'Aún no hay costos. Reparte el presupuesto por mes (CAPEX u OPEX) y registra lo ejecutado.',
+      columns: () => [{ label: 'Mes', main: true, html: (r) => `${esc(C.monthName(r.mes))}<div class="small text-body-secondary fw-normal">${esc(r.rubro || '')}</div>` }, { label: 'Tipo', html: (r) => `<span class="badge text-bg-light">${r.tipo.toUpperCase()}</span>` },
+        { label: 'Presupuesto', cls: 'text-end', html: (r) => money(r.presupuesto) }, { label: 'Ejecutado', cls: 'text-end', html: (r) => money(r.ejecutado) }, { label: 'Uso', html: (r) => C.meter(r.ejecutado, r.presupuesto) }],
+      filters: [{ k: 'tipo', options: [['', 'CAPEX y OPEX'], ['capex', 'CAPEX'], ['opex', 'OPEX']] }] },
+    recursos: { title: 'persona', newText: 'Agregar persona', icon: 'bi-people', empty: 'Aún no hay equipo. Agrega a las personas con su rol y dedicación.',
+      columns: () => [{ label: 'Persona', main: true, html: (r) => `${esc(r.nombre)}<div class="small text-body-secondary fw-normal">${esc(r.rol || '')}</div>` }, { label: 'Tipo', html: (r) => esc(r.tipo) },
+        { label: 'Dedicación', html: (r) => `${r.dedicacion}%` }, { label: 'Periodo', html: (r) => `<span class="small">${r.desde ? day(r.desde) : '—'} → ${r.hasta ? day(r.hasta) : '—'}</span>` }] },
+    entregables: { title: 'entregable', newText: 'Nuevo entregable', icon: 'bi-file-earmark-check', empty: 'Aún no hay entregables. La metodología de Configuración PMO se copia a cada proyecto nuevo.',
+      columns: () => [{ label: 'Entregable', main: true, html: (r) => `${esc(r.nombre)}<div class="small text-body-secondary fw-normal">${esc(FASES[r.fase] || r.fase)}${r.responsable ? ` · ${esc(r.responsable)}` : ''}</div>` },
+        { label: 'Compromiso', html: (r) => (r.fecha_compromiso ? `<span class="small ${r.fecha_compromiso < C.todayCo() && !['aprobado', 'no_aplica'].includes(r.estado) ? 'text-danger fw-semibold' : ''}">${day(r.fecha_compromiso)}</span>` : '—') },
+        { label: 'Estado', html: (r) => chip(T_ENT, r.estado) }, { label: 'Calidad', html: (r) => (r.criterios ? chip(T_CAL, r.calidad) : '<span class="small text-body-secondary">sin criterios</span>') },
+        { label: 'Documento', html: (r) => (r.archivo_key ? `<a href="/api/ejecucion/entregables/${r.id}/archivo" target="_blank" rel="noopener" data-stop><i class="bi bi-paperclip"></i> ${esc(r.archivo_nombre || 'Abrir')}</a>` : '<span class="small text-body-secondary">—</span>') }],
+      filters: [{ k: 'fase', options: [['', 'Todas las fases'], ...opts(FASES)] }, { k: 'estado', options: [['', 'Todos los estados'], ...opts(T_ENT)] }],
+      acciones: (r, ed) => (ed ? `<button class="btn btn-sm btn-outline-secondary" data-act="subir" title="Subir documento"><i class="bi bi-upload"></i></button> <button class="btn btn-sm btn-outline-primary" data-act="calidad" title="Revisión de calidad"><i class="bi bi-patch-check"></i></button>` : '') },
+    riesgos: { title: 'riesgo', newText: 'Nuevo riesgo', icon: 'bi-shield-exclamation', empty: 'Aún no hay riesgos. Identifícalos con su probabilidad, impacto y plan de respuesta.',
+      columns: () => [{ label: 'Riesgo', main: true, html: (r) => `${r.tipo === 'oportunidad' ? '<i class="bi bi-stars text-success me-1" title="Oportunidad"></i>' : ''}${esc(r.descripcion)}<div class="small text-body-secondary fw-normal">${esc(r.categoria || '')}${r.responsable ? ` · ${esc(r.responsable)}` : ''}</div>` },
+        { label: 'Nivel', html: (r) => nivelChip(r.probabilidad, r.impacto) }, { label: 'Residual', html: (r) => (r.prob_residual && r.imp_residual ? nivelChip(r.prob_residual, r.imp_residual) : '—') },
+        { label: 'Estrategia', html: (r) => esc(r.estrategia) }, { label: 'Estado', html: (r) => chip(T_RIESGO, r.estado) }],
+      filters: [{ k: 'estado', options: [['', 'Todos los estados'], ...opts(T_RIESGO)] }] },
+    cambios: { title: 'solicitud de cambio', newText: 'Solicitar cambio', icon: 'bi-arrow-left-right', empty: 'Sin solicitudes de cambio. Todo cambio de alcance, tiempo o costo pasa por aquí.',
+      columns: () => [{ label: 'Cambio', main: true, html: (r) => `${esc(r.titulo)}<div class="small text-body-secondary fw-normal">${day(r.fecha)}${r.solicitado_por ? ` · ${esc(r.solicitado_por)}` : ''}</div>` },
+        { label: 'Impacto', html: (r) => `<span class="small">${r.impacto_dias ? `${r.impacto_dias > 0 ? '+' : ''}${r.impacto_dias} días` : ''}${r.impacto_dias && r.impacto_costo ? ' · ' : ''}${r.impacto_costo ? `${r.impacto_costo > 0 ? '+' : ''}${money(r.impacto_costo)}` : ''}${!r.impacto_dias && !r.impacto_costo ? '—' : ''}</span>` },
+        { label: 'Estado', html: (r) => chip(T_CAMBIO, r.estado) + (r.decision_por ? `<div class="small text-body-secondary">${esc(r.decision_por)} · ${day(r.decision_en)}</div>` : '') }],
+      filters: [{ k: 'estado', options: [['', 'Todos los estados'], ...opts(T_CAMBIO)] }],
+      acciones: (r) => (window.DW?.me?.canManage && ['solicitado', 'en_analisis', 'aprobado'].includes(r.estado) ? `<button class="btn btn-sm btn-outline-primary" data-act="decidir">${r.estado === 'aprobado' ? 'Implementado' : 'Decidir'}</button>` : '') },
+    auditorias: { title: 'auditoría', newText: 'Nueva auditoría', icon: 'bi-clipboard-check', empty: 'Sin auditorías. Programa revisiones de calidad, proceso o cumplimiento.',
+      columns: () => [{ label: 'Auditoría', main: true, html: (r) => `${esc(r.tipo)}<div class="small text-body-secondary fw-normal">${day(r.fecha)}${r.auditor ? ` · ${esc(r.auditor)}` : ''}</div>` },
+        { label: 'Calificación', html: (r) => (r.calificacion == null ? '—' : C.meter(r.calificacion, 100)) }, { label: 'Estado', html: (r) => chip(T_AUD, r.estado) }, { label: 'Hallazgos', html: (r) => `<span class="small">${esc((r.hallazgos || '—').slice(0, 90))}</span>` }] },
+    lecciones: { title: 'lección aprendida', newText: 'Nueva lección', icon: 'bi-lightbulb', empty: 'Aún no hay lecciones aprendidas. Regístralas durante el proyecto, no solo al final.',
+      columns: () => [{ label: 'Lección', main: true, html: (r) => `${r.tipo === 'acierto' ? '<i class="bi bi-hand-thumbs-up text-success me-1" title="Acierto"></i>' : '<i class="bi bi-arrow-repeat text-warning me-1" title="Mejora"></i>'}${esc(r.situacion)}<div class="small text-body-secondary fw-normal">${esc(r.recomendacion || r.aprendizaje || '')}</div>` },
+        { label: 'Categoría', html: (r) => esc(r.categoria || '—') }, { label: 'Fase', html: (r) => esc(FASES[r.fase] || '—') }, { label: 'Fecha', html: (r) => day(r.fecha) }],
+      filters: [{ k: 'tipo', options: [['', 'Aciertos y mejoras'], ['acierto', 'Aciertos'], ['mejora', 'Mejoras']] }] },
+    beneficios: { title: 'beneficio', newText: 'Nuevo beneficio', icon: 'bi-graph-up-arrow', empty: 'Aún no hay beneficios. Define qué debe lograr el proyecto y mídelo después del cierre.',
+      columns: () => [{ label: 'Beneficio', main: true, html: (r) => `${esc(r.nombre)}<div class="small text-body-secondary fw-normal">${esc(r.indicador || '')}${r.meta ? ` · meta ${esc(r.meta)}` : ''}</div>` },
+        { label: 'Esperado', cls: 'text-end', html: (r) => (r.valor_esperado ? money(r.valor_esperado) : '—') }, { label: 'Real', cls: 'text-end', html: (r) => (r.valor_real ? money(r.valor_real) : esc(r.resultado || '—')) }, { label: 'Estado', html: (r) => chip(T_BEN, r.estado) }] },
+    evaluaciones: { title: 'evaluación financiera', newText: 'Nueva evaluación', icon: 'bi-calculator', empty: 'Sin evaluaciones. Con la inversión, la tasa y los flujos por año se calculan VPN, TIR y payback.',
+      columns: () => [{ label: 'Escenario', main: true, html: (r) => `${esc(r.nombre)}<div class="small text-body-secondary fw-normal">Inversión ${money(r.inversion)} · tasa ${String(r.tasa).replace('.', ',')}%</div>` },
+        { label: 'VPN', cls: 'text-end', html: (r) => `<span class="${r.vpn >= 0 ? 'text-success' : 'text-danger'} fw-semibold">${money(r.vpn)}</span>` }, { label: 'TIR', html: (r) => (r.tir == null ? '—' : `${String(r.tir).replace('.', ',')}%`) },
+        { label: 'Payback', html: (r) => (r.payback == null ? 'No se recupera' : `${String(r.payback).replace('.', ',')} años`) }, { label: 'B/C', html: (r) => ratio(r.beneficio_costo) }] },
+  };
+
+  // Tabla de una entidad: de un proyecto (fija proyecto_id) o de todo el portafolio (con columna de proyecto).
+  async function tabla(el, ent, { proyectoId = null, editable = true, onChanged, extra = {} } = {}) {
+    const [L, cat] = await Promise.all([lista(), todo()]);
+    const d = DEF[ent], base = `/api/${BASE[ent]}`;
+    const me = window.DW?.me || {};
+    const algunoEditable = L.proyectos.some((p) => p.editable && !['cerrado', 'cancelado'].includes(p.estado));
+    const ro = proyectoId ? !editable : !algunoEditable;
+    const X = { cat, ...extra };
+    const columnas = [...(proyectoId ? [] : [{ label: 'Proyecto', html: (r) => nombreP(L, r.proyecto_id) }]), ...d.columns(L)];
+    const t = C.table({ el, base, entity: ent, title: d.title, newText: d.newText, readOnly: ro || me.business?.readOnly, canDelete: !ro, emptyIcon: d.icon, empty: d.empty,
+      fields: CAMPOS[ent](L, X).filter((f) => !(proyectoId && f.k === 'proyecto_id')), columns: columnas, filters: d.filters,
+      fixed: proyectoId ? { proyecto_id: proyectoId } : undefined,
+      defaults: () => ({ proyecto_id: proyectoId || '' }),
+      rowActions: d.acciones ? (r) => d.acciones(r, proyectoId ? editable : !!L.proyectos.find((p) => p.id === r.proyecto_id)?.editable) : undefined,
+      onAction: (a, r) => accion(a, r, () => { t.load(); onChanged?.(); }),
+      onChanged });
+    // En modo solo lectura de la tabla, abrir la fila lleva a la ficha del proyecto
+    if (ro) el.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a,button')) { const r = t.rows().find((x) => String(x.id) === tr.dataset.id); if (r && !proyectoId) location.href = `/staff/proyectos.html#p=${r.proyecto_id}`; } });
+    await t.load();
+    return t;
+  }
+
+  // Acciones de fila: subir documento, revisión de calidad, decidir un cambio
+  async function accion(a, r, listo) {
+    if (a === 'subir') {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx';
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        if (f.size > 10 * 1048576) return toast('El archivo pesa más de 10 MB', false);
+        const res = await fetch(`/api/ejecucion/entregables/${r.id}/archivo?nombre=${encodeURIComponent(f.name)}`, { method: 'POST', credentials: 'same-origin', headers: { 'x-app': '1', 'content-type': f.type || 'application/octet-stream' }, body: f });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) return toast(d.error || 'No se pudo subir', false);
+        toast('Documento guardado'); listo();
+      };
+      inp.click();
+    }
+    if (a === 'calidad') {
+      const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">Revisión de calidad</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body"><p class="fw-semibold mb-1">${esc(r.nombre)}</p><p class="small text-body-secondary" style="white-space:pre-wrap">${esc(r.criterios || 'Sin criterios de aceptación: edita el entregable para agregarlos.')}</p>
+        <div class="d-flex gap-3 mb-2"><label class="form-check"><input class="form-check-input" type="radio" name="cal" value="cumple" ${r.calidad === 'cumple' ? 'checked' : ''}> Cumple</label>
+        <label class="form-check"><input class="form-check-input" type="radio" name="cal" value="no_cumple" ${r.calidad === 'no_cumple' ? 'checked' : ''}> No cumple</label>
+        <label class="form-check"><input class="form-check-input" type="radio" name="cal" value="sin_revisar" ${r.calidad === 'sin_revisar' ? 'checked' : ''}> Sin revisar</label></div>
+        <textarea class="form-control mb-2" name="nota" rows="3" placeholder="Observaciones (obligatorias si no cumple)">${esc(r.calidad_nota || '')}</textarea>
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="aprobar" checked> Si cumple, aprobar el entregable</label><div class="small text-danger mt-2" data-err></div></div>
+        <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar revisión</button></div></form>`);
+      el.querySelector('form').onsubmit = async (e) => {
+        e.preventDefault(); const f = e.target;
+        try { await api(`/api/ejecucion/entregables/${r.id}/calidad`, { method: 'POST', body: { calidad: f.cal.value, nota: f.nota.value, aprobar: f.aprobar.checked } }); m.hide(); toast('Revisión guardada'); listo(); } catch (x) { el.querySelector('[data-err]').textContent = x.message; }
+      };
+    }
+    if (a === 'decidir') {
+      const impl = r.estado === 'aprobado';
+      const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">${impl ? 'Marcar como implementado' : 'Decidir el cambio'}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body"><p class="fw-semibold mb-1">${esc(r.titulo)}</p><p class="small text-body-secondary">${esc(r.descripcion || '')}</p>
+        ${impl ? '<input type="hidden" name="d" value="implementado">' : `<div class="d-flex gap-3 mb-2"><label class="form-check"><input class="form-check-input" type="radio" name="d" value="aprobado" checked> Aprobar</label><label class="form-check"><input class="form-check-input" type="radio" name="d" value="rechazado"> Rechazar</label></div>
+        ${r.impacto_dias || r.impacto_costo ? `<label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="aplicar" checked> Al aprobar, sumar el impacto al proyecto (${r.impacto_dias ? `${r.impacto_dias} días a la fecha de fin` : ''}${r.impacto_dias && r.impacto_costo ? ' y ' : ''}${r.impacto_costo ? `${money(r.impacto_costo)} al presupuesto` : ''})</label>` : ''}`}
+        <textarea class="form-control" name="nota" rows="2" placeholder="Nota de la decisión (obligatoria si se rechaza)"></textarea><div class="small text-danger mt-2" data-err></div></div>
+        <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div></form>`);
+      el.querySelector('form').onsubmit = async (e) => {
+        e.preventDefault(); const f = e.target;
+        try { await api(`/api/control/cambios/${r.id}/decidir`, { method: 'POST', body: { decision: f.d.value, nota: f.nota.value, aplicar: !!f.aplicar?.checked } }); m.hide(); toast('Decisión guardada'); listo(); } catch (x) { el.querySelector('[data-err]').textContent = x.message; }
+      };
+    }
+  }
+
+  // ---------- Gantt (HTML, sin librerías) ----------
+  function gantt(el, tareas, { onOpen } = {}) {
+    const ts = tareas.filter((t) => t.inicio && t.fin);
+    if (!ts.length) { el.innerHTML = window.App.empty('bi-bar-chart-steps', 'Agrega tareas con fecha de inicio y fin para ver el cronograma.'); return; }
+    const ms = (d) => Date.parse(d + 'T12:00:00Z');
+    const hoy = C.todayCo();
+    const a = Math.min(...ts.map((t) => ms(t.inicio))), b = Math.max(...ts.map((t) => ms(t.fin))) + 86400000;
+    const pos = (d) => ((ms(d) - a) / (b - a)) * 100;
+    const grupos = [...new Set(ts.map((t) => t.grupo || ''))];
+    const meses = []; for (let d = new Date(a); d.getTime() < b; d.setUTCMonth(d.getUTCMonth() + 1, 1)) meses.push(d.toISOString().slice(0, 7));
+    let html = `<div class="h">Tarea</div><div class="h" style="position:relative">${meses.length <= 14 ? meses.map((m) => `<span class="small text-body-secondary" style="position:absolute;left:${Math.max(0, pos(m + '-01')).toFixed(2)}%;top:6px">${esc(C.monthName(m))}</span>`).join('') : `${day(new Date(a).toISOString())} → ${day(new Date(b).toISOString())}`}&nbsp;</div>`;
+    const hoyL = hoy >= new Date(a).toISOString().slice(0, 10) && ms(hoy) <= b ? `<span class="hoy" style="left:${pos(hoy).toFixed(2)}%"></span>` : '';
+    for (const g of grupos) {
+      if (grupos.length > 1 || g) html += `<div class="g">${esc(g || 'Sin grupo')}</div>`;
+      for (const t of ts.filter((x) => (x.grupo || '') === g)) {
+        const late = t.fin < hoy && t.estado !== 'hecha';
+        const left = pos(t.inicio), w = Math.max(0.8, pos(t.fin) + (86400000 / (b - a)) * 100 - left);
+        html += `<div class="n" data-t="${t.id}" title="${esc(t.nombre)}">${esc(t.nombre)}</div><div class="b">${hoyL}${t.hito ? `<span class="hito" data-t="${t.id}" style="left:${pos(t.fin).toFixed(2)}%" title="${esc(t.nombre)} · ${day(t.fin)}"></span>`
+          : `<span class="bar ${late ? 'late' : ''}" data-t="${t.id}" style="left:${left.toFixed(2)}%;width:${w.toFixed(2)}%" title="${esc(t.nombre)} · ${day(t.inicio)} → ${day(t.fin)} · ${t.estado === 'hecha' ? 100 : t.avance}%${late ? ' · vencida' : ''}"><i style="width:${t.estado === 'hecha' ? 100 : t.avance}%"></i></span>`}</div>`;
+      }
+    }
+    el.innerHTML = `<div class="pm-gantt">${html}</div><div class="small text-body-secondary mt-2"><span class="me-3"><i class="bi bi-square-fill" style="color:var(--dw-p)"></i> avance</span><span class="me-3"><i class="bi bi-diamond-fill text-warning"></i> hito</span><span class="me-3"><i class="bi bi-dash-lg text-danger"></i> hoy</span><span><i class="bi bi-square text-danger"></i> vencida</span></div>`;
+    if (onOpen) el.onclick = (e) => { const x = e.target.closest('[data-t]'); if (x) onOpen(ts.find((t) => String(t.id) === x.dataset.t)); };
+  }
+
+  // ---------- matriz de riesgos 5×5 (filas: impacto 5→1; columnas: probabilidad 1→5) ----------
+  function matriz(el, m) {
+    const color = (p, i) => { const n = p * i; return n >= 15 ? '#dc2626' : n >= 8 ? '#d97706' : '#16a34a'; };
+    let h = '';
+    for (let r = 0; r < 5; r++) {
+      const imp = 5 - r;
+      h += `<div class="l">${imp}</div>` + [1, 2, 3, 4, 5].map((p) => `<div class="c" style="background:${color(p, imp)};opacity:${m[r][p - 1] ? 1 : 0.35}" title="Probabilidad ${p} · Impacto ${imp}: ${m[r][p - 1]} riesgo(s)">${m[r][p - 1] || ''}</div>`).join('');
+    }
+    h += '<div></div>' + [1, 2, 3, 4, 5].map((p) => `<div class="l">${p}</div>`).join('');
+    el.innerHTML = `<div class="d-flex gap-2 align-items-center"><div class="small text-body-secondary" style="writing-mode:vertical-rl;transform:rotate(180deg)">Impacto</div><div class="flex-grow-1"><div class="pm-mat">${h}</div><div class="small text-body-secondary text-center mt-1" style="max-width:420px">Probabilidad</div></div></div>
+      <div class="small text-body-secondary mt-2"><span class="badge text-bg-danger">Alto ≥ 15</span> <span class="badge text-bg-warning">Medio 8–14</span> <span class="badge text-bg-success">Bajo &lt; 8</span> · solo amenazas abiertas</div>`;
+  }
+
+  const matrizDe = (riesgos) => { const m = Array.from({ length: 5 }, () => Array(5).fill(0)); for (const x of riesgos) if (x.estado !== 'cerrado' && x.tipo !== 'oportunidad') m[5 - x.impacto][x.probabilidad - 1]++; return m; };
+
+  // Alertas y sugerencias (dashboard y páginas de los bloques)
+  const alertasHtml = (al) => (al.length ? al.map((a) => `<a class="pm-al ${a.nivel}" href="${esc(a.ruta)}"><i class="bi ${esc(a.icono)}"></i><span>${esc(a.texto)}</span></a>`).join('') : '<p class="small text-body-secondary mb-0"><i class="bi bi-check2-circle text-success me-1"></i>Nada urgente por ahora.</p>');
+  const sugerenciasHtml = (s) => s.map((x) => `<a class="pm-sug text-decoration-none text-body" href="${esc(x.ruta)}"><i class="bi ${esc(x.icono)} fs-5" style="color:var(--dw-p)"></i><span>${esc(x.texto)}</span></a>`).join('');
+
+  // ---------- formulario del proyecto ----------
+  async function formProyecto(row, { alcance = false } = {}) {
+    const cat = await todo();
+    const fields = alcance ? [
+      { k: 'alcance', label: 'Alcance del proyecto', type: 'long' }, { k: 'incluye', label: 'Incluye', type: 'long' }, { k: 'excluye', label: 'No incluye (exclusiones)', type: 'long' },
+      { k: 'supuestos', label: 'Supuestos', type: 'long' }, { k: 'restricciones', label: 'Restricciones', type: 'long' }, { k: 'criterios_exito', label: 'Criterios de éxito', type: 'long' }]
+      : [{ k: 'codigo', label: 'Código', required: true, placeholder: 'PRY-001' }, { k: 'nombre', label: 'Nombre del proyecto', required: true },
+        { k: 'estado', label: 'Estado', type: 'select', options: opts(ESTADOS).filter(([k]) => window.DW?.me?.canManage || ['propuesta', 'en_ejecucion', 'en_pausa', 'cerrado', row?.estado].includes(k)) },
+        { k: 'fase', label: 'Fase', type: 'select', options: opts(FASES) },
+        { k: 'fecha_inicio', label: 'Inicio', type: 'date' }, { k: 'fecha_fin', label: 'Fin', type: 'date' }, { k: 'presupuesto', label: 'Presupuesto total', type: 'money' },
+        { k: 'sponsor', label: 'Sponsor' }, { k: 'cliente', label: 'Cliente o área usuaria' },
+        { k: 'objetivo_id', label: 'Objetivo estratégico', type: 'select', options: catOpts(cat.objetivos) }, { k: 'portafolio_id', label: 'Portafolio', type: 'select', options: catOpts(cat.portafolios) },
+        { k: 'programa_id', label: 'Programa', type: 'select', options: catOpts(cat.programas) }, { k: 'plataforma_id', label: 'Plataforma', type: 'select', options: catOpts(cat.plataforma) },
+        { k: 'area_id', label: 'Área', type: 'select', options: catOpts(cat.area) }, { k: 'tipo_inversion_id', label: 'Tipo de inversión', type: 'select', options: catOpts(cat.tipo_inversion) },
+        { k: 'peso_tiempo', label: 'Peso del tiempo en la salud %', type: 'int', default: 40 }, { k: 'peso_costo', label: 'Peso del costo %', type: 'int', default: 40 }, { k: 'peso_metodo', label: 'Peso de la metodología %', type: 'int', default: 20 },
+        { k: 'descripcion', label: 'Descripción', type: 'long' }, { k: 'objetivo_general', label: 'Objetivo general', type: 'long' }, { k: 'objetivos_especificos', label: 'Objetivos específicos', type: 'long' }];
+    const out = await C.form({ title: alcance ? 'Alcance del proyecto' : row ? `Editar ${row.codigo}` : 'Nuevo proyecto', fields, values: row ? { ...row } : { estado: 'propuesta', fase: 'inicio' }, base: '/api/proyectos' });
+    if (!out) return null;
+    try {
+      const r = await api(row ? `/api/proyectos/proyectos/${row.id}` : '/api/proyectos/proyectos', { method: row ? 'PATCH' : 'POST', body: out });
+      toast(row ? 'Guardado' : 'Proyecto creado'); await lista(true);
+      return row ? row.id : r.id;
+    } catch (x) { toast(x.message, false); return null; }
+  }
+
+  // PM del proyecto (varios)
+  async function editarPMs(f, listo) {
+    const gente = await personas();
+    const ids = new Set(f.pms.map((p) => p.id));
+    const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">PM de ${esc(f.proyecto.codigo)}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body"><p class="small text-body-secondary">Un proyecto puede tener varios PM. Cada PM edita el proyecto y puede sumar a otro PM. ¿Falta alguien? Invítalo desde Equipo.</p>
+      <div class="list-group">${gente.map((p) => `<label class="list-group-item d-flex gap-2 align-items-center"><input class="form-check-input m-0" type="checkbox" value="${esc(p.id)}" ${ids.has(p.id) ? 'checked' : ''}><span>${esc(p.nombre)}<span class="small text-body-secondary d-block">${esc(p.email)} · ${esc(p.role)}</span></span></label>`).join('')}</div>
+      <div class="small text-danger mt-2" data-err></div></div>
+      <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div></form>`);
+    el.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const sel = [...el.querySelectorAll('input:checked')].map((x) => x.value);
+      try { await api(`/api/proyectos/${f.proyecto.id}/pms`, { method: 'PUT', body: { user_ids: sel } }); m.hide(); toast('PM actualizados'); await lista(true); listo(); } catch (x) { el.querySelector('[data-err]').textContent = x.message; }
+    };
+  }
+
+  // Acta de cierre
+  async function actaCierre(f, listo) {
+    const p = f.proyecto;
+    const out = await C.form({ title: `Acta de cierre · ${p.codigo}`, values: { cierre_fecha: p.cierre_fecha || C.todayCo(), ...p }, base: '/api/cierre', okText: window.DW?.me?.canManage ? 'Cerrar el proyecto' : 'Guardar el acta',
+      fields: [{ k: 'cierre_fecha', label: 'Fecha de cierre', type: 'date' }, { k: 'cierre_aceptado_por', label: 'Aceptado por (sponsor o cliente)' },
+        { k: 'cierre_cumplimiento', label: 'Cumplimiento de objetivos %', type: 'int' }, { k: 'cierre_satisfaccion', label: 'Satisfacción del cliente %', type: 'int' },
+        { k: 'cierre_resultado', label: 'Resultado del proyecto', type: 'long', required: true }] });
+    if (!out) return;
+    try { const r = await api(`/api/cierre/cerrar/${p.id}`, { method: 'POST', body: out }); toast(r.estado === 'cerrado' ? 'Proyecto cerrado' : 'Acta guardada: un administrador debe cerrarlo'); await lista(true); listo(); } catch (x) { toast(x.message, false); }
+  }
+
+  // ---------- informe imprimible (PDF desde el navegador) ----------
+  function informe(f) {
+    const p = f.proyecto, i = f.ind || {};
+    const w = window.open('', '_blank');
+    if (!w) return toast('Permite las ventanas emergentes para ver el informe', false);
+    const fila = (a, b) => `<tr><th>${esc(a)}</th><td>${b}</td></tr>`;
+    const lst = (arr, f2) => (arr.length ? `<ul>${arr.map(f2).join('')}</ul>` : '<p class="m">—</p>');
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe ${esc(p.codigo)}</title><style>
+      body{font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#1f2937;margin:32px;font-size:13px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 6px;border-bottom:2px solid #4f46e5;padding-bottom:3px;color:#3730a3}
+      .m{color:#6b7280}table{border-collapse:collapse;width:100%}th,td{border:1px solid #e5e7eb;padding:5px 8px;text-align:left;vertical-align:top}th{background:#f3f4f6;width:32%}
+      .k{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.k div{border:1px solid #e5e7eb;border-radius:10px;padding:8px}.k b{display:block;font-size:18px}
+      ul{margin:4px 0;padding-left:18px}@media print{body{margin:12mm}}</style></head><body>
+      <p class="m">${esc(window.DW?.me?.business?.name || '')} · Informe del proyecto · ${esc(C.day(C.todayCo()))}</p><h1>${esc(p.codigo)} · ${esc(p.nombre)}</h1>
+      <p class="m">${esc(ESTADOS[p.estado]?.[0] || p.estado)} · fase ${esc(FASES[p.fase] || p.fase)} · PM: ${esc(f.pms.map((x) => x.nombre).join(', ') || '—')}</p>
+      <div class="k"><div>Salud<b>${i.salud ?? '—'}%</b></div><div>Avance real / plan<b>${pct(i.avance_real)} / ${pct(i.avance_plan)}</b></div><div>Ejecutado / presupuesto<b>${money(i.ac)} / ${money(i.bac)}</b></div><div>SPI · CPI<b>${ratio(i.spi)} · ${ratio(i.cpi)}</b></div></div>
+      <h2>Datos generales</h2><table>${fila('Sponsor', esc(p.sponsor || '—'))}${fila('Fechas', `${day(p.fecha_inicio)} → ${day(p.fecha_fin)}`)}${fila('Objetivo estratégico', esc(p.objetivo || '—'))}${fila('Portafolio / programa', esc([p.portafolio, p.programa].filter(Boolean).join(' / ') || '—'))}${fila('Objetivo general', esc(p.objetivo_general || '—'))}${fila('Alcance', esc(p.alcance || '—'))}${fila('Exclusiones', esc(p.excluye || '—'))}</table>
+      <h2>Cronograma (${f.tareas.length} tareas)</h2>${lst(f.tareas.filter((t) => t.hito || (t.fin && t.fin < C.todayCo() && t.estado !== 'hecha')), (t) => `<li>${t.hito ? '◆ ' : '⚠ '}${esc(t.nombre)} · ${day(t.fin)} · ${t.estado === 'hecha' ? 100 : t.avance}%</li>`)}
+      <h2>Riesgos abiertos</h2>${lst(f.riesgos.filter((r) => r.estado !== 'cerrado'), (r) => `<li><b>${nivel(r.probabilidad, r.impacto)[0]}</b> · ${esc(r.descripcion)} — ${esc(r.estrategia)}: ${esc(r.plan || '')}</li>`)}
+      <h2>Cambios</h2>${lst(f.cambios, (k) => `<li>${esc(k.titulo)} · ${esc(T_CAMBIO[k.estado]?.[0] || k.estado)}</li>`)}
+      <h2>Entregables (${f.ind?.aprobados || 0} de ${f.ind?.entregables || 0} aprobados)</h2>${lst(f.entregables.filter((e) => e.estado !== 'no_aplica'), (e) => `<li>${esc(FASES[e.fase])}: ${esc(e.nombre)} · ${esc(T_ENT[e.estado]?.[0])}</li>`)}
+      ${p.cierre_resultado ? `<h2>Cierre</h2><table>${fila('Resultado', esc(p.cierre_resultado))}${fila('Cumplimiento', pct(p.cierre_cumplimiento))}${fila('Satisfacción', pct(p.cierre_satisfaccion))}${fila('Aceptado por', esc(p.cierre_aceptado_por || '—'))}</table>` : ''}
+      ${f.lecciones.length ? `<h2>Lecciones aprendidas</h2>${lst(f.lecciones, (l) => `<li>${esc(l.situacion)}${l.recomendacion ? ` → ${esc(l.recomendacion)}` : ''}</li>`)}` : ''}
+      <script>setTimeout(()=>print(),300)<\/script></body></html>`);
+    w.document.close();
+  }
+
+  // ---------- ficha 360 ----------
+  async function ficha(host, id, { volver } = {}) {
+    const V = await viz();
+    const me = window.DW?.me || {};
+    const activos = new Set(me.modules.map((m) => m.id));
+    let tab = new URLSearchParams(location.hash.slice(1)).get('t') || 'resumen';
+    host.innerHTML = '<div data-sk></div>'; V?.esqueleto(host.querySelector('[data-sk]'), 4);
+    let f;
+    try { f = await api(`/api/proyectos/${id}/ficha`); } catch (x) { host.innerHTML = `<div class="dw-card text-danger">${esc(x.message)}</div>`; return; }
+    const p = f.proyecto, i = f.ind || {}, ed = f.editable && !me.business?.readOnly;
+    const recargar = () => ficha(host, id, { volver });
+    const TABS = [['resumen', 'Resumen', true], ['alcance', 'Alcance', true], ['cronograma', 'Cronograma', activos.has('planificacion')], ['costos', 'Costos', activos.has('planificacion')],
+      ['equipo', 'Equipo', activos.has('planificacion')], ['tareas', 'Tareas', activos.has('ejecucion')], ['entregables', 'Entregables y calidad', activos.has('ejecucion')],
+      ['riesgos', 'Riesgos', activos.has('control')], ['cambios', 'Cambios', activos.has('control')], ['auditorias', 'Auditorías', activos.has('control')],
+      ['cierre', 'Cierre y beneficios', activos.has('cierre')], ['historial', 'Historial', true]].filter((t) => t[2]);
+    if (!TABS.some((t) => t[0] === tab)) tab = 'resumen';
+    host.innerHTML = `<div class="pm-head"><div><div class="d-flex flex-wrap align-items-center gap-2">${volver ? '<button class="btn btn-sm btn-light pm-noprint" data-volver><i class="bi bi-arrow-left"></i></button>' : ''}<h2>${esc(p.codigo)} · ${esc(p.nombre)}</h2>${estado(p.estado)}${semaforo(i)}</div>
+        <div class="meta mt-1">Fase de ${esc(FASES[p.fase] || p.fase)} · ${day(p.fecha_inicio)} → ${day(p.fecha_fin)} · PM: ${f.pms.length ? f.pms.map((x) => esc(x.nombre)).join(', ') : '<span class="text-danger">sin PM</span>'}${p.sponsor ? ` · Sponsor: ${esc(p.sponsor)}` : ''}</div></div>
+      <div class="d-flex flex-wrap gap-2 pm-noprint">${ed ? '<button class="btn btn-sm btn-outline-secondary" data-pms><i class="bi bi-people me-1"></i>PM</button><button class="btn btn-sm btn-outline-secondary" data-editar><i class="bi bi-pencil me-1"></i>Editar</button>' : ''}
+        ${ed && activos.has('cierre') && p.estado !== 'cerrado' ? '<button class="btn btn-sm btn-outline-success" data-cerrar><i class="bi bi-flag me-1"></i>Cerrar</button>' : ''}
+        <button class="btn btn-sm btn-outline-primary" data-informe><i class="bi bi-printer me-1"></i>Informe</button></div></div>
+      ${!f.editable ? '<div class="alert alert-light small py-2"><i class="bi bi-eye me-1"></i>Puedes ver este proyecto. Para cambiarlo, pide a uno de sus PM o a un administrador que te agregue como PM.</div>' : ''}
+      <div data-kpis></div>
+      <div class="pm-tabs pm-noprint">${TABS.map(([k, l]) => `<button class="btn btn-sm ${k === tab ? 'btn-primary' : 'btn-outline-secondary'}" data-tab="${k}">${l}</button>`).join('')}</div>
+      <div data-cuerpo></div>`;
+    V?.kpis(host.querySelector('[data-kpis]'), [
+      { titulo: 'Avance real vs. plan', valor: pct(i.avance_real), detalle: `Plan a hoy: ${pct(i.avance_plan)} · SPI ${ratio(i.spi)}`, icono: 'bi-bar-chart-steps', tono: i.spi != null && i.spi < 0.9 ? 'mal' : 'ok' },
+      { titulo: 'Ejecutado', valor: money(i.ac), detalle: `de ${money(i.bac)} · CPI ${ratio(i.cpi)} · EAC ${money(i.eac)}`, icono: 'bi-cash-stack', tono: i.sobrecosto || (i.cpi != null && i.cpi < 0.9) ? 'mal' : 'ok' },
+      { titulo: 'Metodología', valor: pct(i.metodo), detalle: `${i.aprobados || 0} de ${i.entregables || 0} entregables aprobados`, icono: 'bi-file-earmark-check' },
+      { titulo: 'Riesgos abiertos', valor: String(i.riesgos_abiertos ?? 0), detalle: `${i.riesgos_altos || 0} altos · ${i.cambios_pendientes || 0} cambios por decidir`, icono: 'bi-shield-exclamation', tono: i.riesgos_altos ? 'mal' : undefined }]);
+    host.querySelector('[data-volver]')?.addEventListener('click', volver);
+    host.querySelector('[data-pms]')?.addEventListener('click', () => editarPMs(f, recargar));
+    host.querySelector('[data-editar]')?.addEventListener('click', async () => { if (await formProyecto(p)) recargar(); });
+    host.querySelector('[data-cerrar]')?.addEventListener('click', () => actaCierre(f, recargar));
+    host.querySelector('[data-informe]').addEventListener('click', () => informe(f));
+    host.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { const h = new URLSearchParams(location.hash.slice(1)); h.set('t', b.dataset.tab); history.replaceState(null, '', `#${h}`); recargarTab(b.dataset.tab); }));
+    const cuerpo = host.querySelector('[data-cuerpo]');
+    const dl = (pares) => `<dl class="pm-dl">${pares.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${b || '<span class="text-body-secondary">—</span>'}</dd>`).join('')}</dl>`;
+    const ent = (e, extra) => tabla(cuerpo, e, { proyectoId: id, editable: ed, onChanged: () => { lista(true); }, extra });
+
+    async function recargarTab(k) {
+      tab = k;
+      host.querySelectorAll('[data-tab]').forEach((b) => { b.classList.toggle('btn-primary', b.dataset.tab === k); b.classList.toggle('btn-outline-secondary', b.dataset.tab !== k); });
+      if (k === 'resumen') {
+        cuerpo.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Datos del proyecto</h3><div class="sub">Identificación y dirección estratégica</div>${dl([
+          ['Objetivo estratégico', esc(p.objetivo)], ['Portafolio / programa', esc([p.portafolio, p.programa].filter(Boolean).join(' / '))], ['Plataforma · área', esc([p.plataforma, p.area].filter(Boolean).join(' · '))],
+          ['Tipo de inversión', esc(p.tipo_inversion)], ['Presupuesto', money(p.presupuesto)], ['Prioridad', p.prioridad != null ? `${String(p.prioridad).replace('.', ',')} pts` : ''], ['Cliente', esc(p.cliente)],
+          ['Objetivo general', esc(p.objetivo_general)], ['Descripción', esc(p.descripcion)]])}</div>
+          <div class="dv-p"><h3>Riesgos del proyecto</h3><div class="sub">Probabilidad × impacto</div><div data-mat></div></div></div>
+          <div class="dv-g"><div class="dv-p"><h3>Cronograma</h3><div class="sub">Tareas, hitos y avance</div><div data-gantt></div></div><div class="dv-p"><h3>Lo último</h3><div class="sub">Línea de tiempo</div><div data-tl></div></div></div>`;
+        matriz(cuerpo.querySelector('[data-mat]'), matrizDe(f.riesgos));
+        gantt(cuerpo.querySelector('[data-gantt]'), f.tareas);
+        const tl = cuerpo.querySelector('[data-tl]');
+        if (V && f.historial.length) V.linea_de_tiempo(tl, f.historial.slice(0, 8).map((h) => ({ fecha: new Date(h.ts).toISOString(), titulo: h.texto, detalle: h.autor || '', icono: h.icono })));
+        else tl.innerHTML = '<p class="small text-body-secondary">Sin movimientos.</p>';
+      } else if (k === 'alcance') {
+        cuerpo.innerHTML = `<div class="dw-card">${ed ? '<div class="text-end mb-2"><button class="btn btn-sm btn-primary" data-alc><i class="bi bi-pencil me-1"></i>Editar alcance</button></div>' : ''}${dl([['Alcance', esc(p.alcance)], ['Incluye', esc(p.incluye)], ['No incluye', esc(p.excluye)], ['Supuestos', esc(p.supuestos)], ['Restricciones', esc(p.restricciones)], ['Criterios de éxito', esc(p.criterios_exito)], ['Objetivos específicos', esc(p.objetivos_especificos)]])}</div>`;
+        cuerpo.querySelector('[data-alc]')?.addEventListener('click', async () => { if (await formProyecto(p, { alcance: true })) recargar(); });
+      } else if (k === 'cronograma') {
+        cuerpo.innerHTML = '<div class="dw-card mb-3" data-g></div><div data-t></div>';
+        gantt(cuerpo.querySelector('[data-g]'), f.tareas);
+        await tabla(cuerpo.querySelector('[data-t]'), 'tareas', { proyectoId: id, editable: ed, onChanged: recargar, extra: { tareas: f.tareas } });
+      } else if (k === 'costos') {
+        cuerpo.innerHTML = '<div class="dv-p mb-3"><h3>Curva S del proyecto</h3><div class="sub">Presupuesto vs. ejecutado acumulado</div><div data-c></div></div><div data-t></div>';
+        const meses = [...new Set(f.costos.map((c) => c.mes))].sort();
+        let a = 0, b = 0;
+        const plan = meses.map((m) => (a += f.costos.filter((c) => c.mes === m).reduce((s, c) => s + c.presupuesto, 0)));
+        const real = meses.map((m) => (m <= C.todayCo().slice(0, 7) ? (b += f.costos.filter((c) => c.mes === m).reduce((s, c) => s + c.ejecutado, 0)) : null));
+        if (V && meses.length) V.linea(cuerpo.querySelector('[data-c]'), { etiquetas: meses.map(C.monthName), series: [{ nombre: 'Presupuesto acumulado', datos: plan }, { nombre: 'Ejecutado acumulado', datos: real, color: '#F472B6' }], fmt: money });
+        else cuerpo.querySelector('[data-c]').innerHTML = '<p class="small text-body-secondary">Reparte el presupuesto por mes para ver la curva S.</p>';
+        await tabla(cuerpo.querySelector('[data-t]'), 'costos', { proyectoId: id, editable: ed, onChanged: recargar });
+      } else if (k === 'equipo') await ent('recursos');
+      else if (k === 'tareas') {
+        cuerpo.innerHTML = '<div data-k></div>';
+        const cols = Object.entries(T_TAREA).map(([e, [l]]) => ({ id: e, titulo: l, items: f.tareas.filter((t) => t.estado === e).map((t) => ({ id: String(t.id), titulo: t.nombre, detalle: `${t.responsable || 'Sin responsable'} · ${day(t.fin)}`, etiqueta: `${t.estado === 'hecha' ? 100 : t.avance}%` })) }));
+        V?.kanban(cuerpo.querySelector('[data-k]'), { columnas: cols, mover: ed ? async (tid, desde, hasta) => { try { await api(`/api/ejecucion/tareas/${tid}`, { method: 'PATCH', body: { estado: hasta } }); toast('Tarea movida'); } catch (x) { toast(x.message, false); } recargar(); } : undefined });
+      } else if (k === 'entregables') await ent('entregables');
+      else if (k === 'riesgos') {
+        cuerpo.innerHTML = '<div class="dv-p mb-3"><div data-m></div></div><div data-t></div>';
+        matriz(cuerpo.querySelector('[data-m]'), matrizDe(f.riesgos));
+        await tabla(cuerpo.querySelector('[data-t]'), 'riesgos', { proyectoId: id, editable: ed, onChanged: recargar });
+      } else if (k === 'cambios') await ent('cambios');
+      else if (k === 'auditorias') await ent('auditorias');
+      else if (k === 'cierre') {
+        cuerpo.innerHTML = `<div class="dw-card mb-3"><h3 class="h6">Acta de cierre</h3>${p.cierre_resultado ? dl([['Fecha', day(p.cierre_fecha)], ['Resultado', esc(p.cierre_resultado)], ['Cumplimiento', pct(p.cierre_cumplimiento)], ['Satisfacción', pct(p.cierre_satisfaccion)], ['Aceptado por', esc(p.cierre_aceptado_por)]])
+          : `<p class="small text-body-secondary mb-2">Aún sin acta de cierre.</p>${ed ? '<button class="btn btn-sm btn-success" data-acta><i class="bi bi-flag me-1"></i>Registrar el acta</button>' : ''}`}</div>
+          <h3 class="h6">Beneficios</h3><div data-b class="mb-3"></div><h3 class="h6">Lecciones aprendidas</h3><div data-l class="mb-3"></div><h3 class="h6">Evaluación financiera</h3><div data-e></div>`;
+        cuerpo.querySelector('[data-acta]')?.addEventListener('click', () => actaCierre(f, recargar));
+        await Promise.all([tabla(cuerpo.querySelector('[data-b]'), 'beneficios', { proyectoId: id, editable: ed }), tabla(cuerpo.querySelector('[data-l]'), 'lecciones', { proyectoId: id, editable: ed }), tabla(cuerpo.querySelector('[data-e]'), 'evaluaciones', { proyectoId: id, editable: ed })]);
+      } else if (k === 'historial') {
+        cuerpo.innerHTML = '<div class="dw-card" data-tl></div>';
+        if (V && f.historial.length) V.linea_de_tiempo(cuerpo.querySelector('[data-tl]'), f.historial.map((h) => ({ fecha: new Date(h.ts).toISOString(), titulo: h.texto, detalle: h.autor || '', icono: h.icono })));
+        else cuerpo.querySelector('[data-tl]').innerHTML = '<p class="small text-body-secondary mb-0">Sin movimientos.</p>';
+      }
+    }
+    await recargarTab(tab);
+  }
+
+  window.PM = { ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
+    todo, lista, personas, viz, getP, setP, selector, tabla, accion, gantt, matriz, matrizDe, alertasHtml, sugerenciasHtml, formProyecto, editarPMs, actaCierre, informe, ficha, nombreP };
+})();

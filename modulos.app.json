@@ -1,37 +1,338 @@
 {
-  "app": "pmopmi",
-  "nombre": "PMO PMI",
-  "tema": "azul",
-  "centrales": ["finanzas", "marketing", "marca", "ai", "dashboard"],
+  "app": "cdpmopmi",
+  "nombre": "CD PMO PMI",
+  "tema": "indigo",
+  "centrales": [
+    "marca",
+    "ai",
+    "dashboard"
+  ],
   "modulos": [
     {
       "id": "proyectos",
       "nombre": "Proyectos",
-      "version": "1.0.0",
       "icono": "bi-kanban",
-      "descripcion": "Portafolio, cronogramas, costos, métodos y riesgos de proyectos.",
-      "permisos": { "ver": "staff" },
+      "menu": {
+        "ruta": "/staff/proyectos.html",
+        "orden": 10
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [],
+      "tipo": "propio",
       "tablas": [
-        "Projects",
-        "Plataforma",
-        "DistribucionEstrategica",
-        "PonderacionMCT",
-        "TipoInversion",
-        "responsables",
-        "metodo_texto",
-        "riesgo_tipo",
-        "costo",
-        "costo_financiera",
-        "costo_ordenes",
-        "costo_ordenes_historial",
-        "costo_solicitud",
-        "costo_riesgo",
-        "metodo",
-        "riesgos",
-        "tiempo_tareas",
-        "tiempo_enlaces"
+        "pm_proyectos"
       ],
-      "menu": { "ruta": "/staff/", "orden": 10 }
+      "mcp": {
+        "guia": "Portafolio de proyectos de la PMO (PMBOK como referencia). Cada proyecto tiene código, estado (propuesta → aprobado → en_ejecucion → cerrado; en_pausa y cancelado), fase (inicio, planificacion, ejecucion, control, cierre), uno o varios PM, presupuesto y fechas. La salud combina tiempo (SPI), costo (CPI) y método (entregables aprobados) con los pesos del proyecto. Un PM solo cambia sus proyectos; el propietario o un administrador cambian todos y son quienes aprueban o cancelan. Usa proyectos.tablero para el estado general y proyectos.ficha para el detalle. Pide confirmación antes de escribir.",
+        "ejemplos": [
+          "Pídele: «¿Cómo va el portafolio y qué proyectos están en rojo?»",
+          "Pídele: «Crea el proyecto PRY-010 Migración ERP con presupuesto de $250.000.000 de febrero a septiembre»",
+          "Pídele: «Agrega a Laura como PM del proyecto PRY-004»"
+        ],
+        "flujos": [
+          {
+            "id": "estado",
+            "nombre": "Estado del portafolio",
+            "descripcion": "Ver el dashboard y las alertas.",
+            "pasos": [
+              "proyectos.tablero"
+            ]
+          },
+          {
+            "id": "nuevo",
+            "nombre": "Crear un proyecto",
+            "descripcion": "Crear el proyecto y asignar sus PM.",
+            "pasos": [
+              "proyectos.personas",
+              "proyectos.crear_proyecto",
+              "proyectos.asignar_pms"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Qué proyectos están en rojo?",
+          "¿Cuánto llevamos ejecutado del presupuesto?",
+          "¿Qué proyecto necesita atención hoy?"
+        ]
+      }
+    },
+    {
+      "id": "estrategia",
+      "nombre": "Dirección estratégica",
+      "icono": "bi-bullseye",
+      "menu": {
+        "ruta": "/staff/estrategia.html",
+        "orden": 20
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_objetivos",
+        "pm_portafolios"
+      ],
+      "mcp": {
+        "guia": "Objetivos estratégicos, portafolios y programas, y priorización de proyectos con criterios ponderados (Configuración PMO → Criterios). Solo el propietario o un administrador crean objetivos, portafolios y califican la prioridad (estrategia.priorizar, puntajes 0 a 5 por criterio).",
+        "ejemplos": [
+          "Pídele: «¿Qué objetivos estratégicos no tienen proyectos?»",
+          "Pídele: «Prioriza PRY-003: alineación 5, retorno 4, urgencia 3»"
+        ],
+        "flujos": [
+          {
+            "id": "priorizar",
+            "nombre": "Priorizar propuestas",
+            "descripcion": "Calificar propuestas y ver el ranking.",
+            "pasos": [
+              "estrategia.tablero",
+              "estrategia.priorizar"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Qué propuesta conviene aprobar primero?",
+          "¿Cuánto presupuesto tiene comprometido cada portafolio?"
+        ]
+      }
+    },
+    {
+      "id": "planificacion",
+      "nombre": "Planificación",
+      "icono": "bi-calendar-range",
+      "menu": {
+        "ruta": "/staff/planificacion.html",
+        "orden": 30
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_tareas",
+        "pm_costos",
+        "pm_recursos"
+      ],
+      "mcp": {
+        "guia": "Alcance (en la ficha del proyecto: incluye, excluye, supuestos, restricciones, criterios de éxito), tiempo (cronograma con grupos, hitos y dependencias), costos (presupuesto y ejecutado por mes, CAPEX u OPEX) y recursos (personas con % de dedicación; la carga se suma en todo el portafolio y avisa la sobreasignación).",
+        "ejemplos": [
+          "Pídele: «Arma el cronograma de PRY-002 con fases de diseño, construcción y pruebas»",
+          "Pídele: «¿Quién está sobreasignado?»"
+        ],
+        "flujos": [
+          {
+            "id": "cronograma",
+            "nombre": "Armar el cronograma",
+            "descripcion": "Crear las tareas con fechas e hitos.",
+            "pasos": [
+              "proyectos.ficha",
+              "planificacion.crear_tarea"
+            ]
+          },
+          {
+            "id": "presupuesto",
+            "nombre": "Presupuesto por mes",
+            "descripcion": "Repartir el presupuesto en meses.",
+            "pasos": [
+              "planificacion.crear_costo",
+              "planificacion.tablero"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Cómo va la curva S?",
+          "¿Quién tiene más carga?"
+        ]
+      }
+    },
+    {
+      "id": "ejecucion",
+      "nombre": "Ejecución",
+      "icono": "bi-play-circle",
+      "menu": {
+        "ruta": "/staff/ejecucion.html",
+        "orden": 40
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_entregables"
+      ],
+      "mcp": {
+        "guia": "Tareas en tablero kanban (pendiente, en curso, bloqueada, hecha), equipo de cada proyecto, entregables de la metodología por fase (con su documento) y calidad: cada entregable con criterios de aceptación se revisa (cumple o no cumple) antes de aprobarse.",
+        "ejemplos": [
+          "Pídele: «¿Qué tareas están vencidas?»",
+          "Pídele: «Marca que el Acta de constitución de PRY-001 cumple y apruébala»"
+        ],
+        "flujos": [
+          {
+            "id": "calidad",
+            "nombre": "Revisar calidad",
+            "descripcion": "Revisar un entregable y aprobarlo.",
+            "pasos": [
+              "ejecucion.listar_entregables",
+              "ejecucion.revisar_calidad"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Qué entregables están atrasados?",
+          "¿Qué está bloqueado?"
+        ]
+      }
+    },
+    {
+      "id": "control",
+      "nombre": "Control",
+      "icono": "bi-speedometer2",
+      "menu": {
+        "ruta": "/staff/control.html",
+        "orden": 50
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_riesgos",
+        "pm_cambios",
+        "pm_auditorias"
+      ],
+      "mcp": {
+        "guia": "Indicadores de valor ganado (PV, EV, AC, SPI, CPI, EAC) y salud por proyecto; riesgos con probabilidad e impacto de 1 a 5 (alto desde 15), estrategia y riesgo residual; control de cambios (solicitar → analizar → el propietario o un administrador decide; al aprobar con «aplicar» se ajustan fecha de fin y presupuesto) y auditorías con hallazgos y acciones.",
+        "ejemplos": [
+          "Pídele: «¿Qué proyectos tienen SPI menor a 0,9?»",
+          "Pídele: «Registra el riesgo de retraso del proveedor en PRY-002, probabilidad 4, impacto 4»",
+          "Pídele: «Aprueba el cambio 7 y aplícalo al proyecto»"
+        ],
+        "flujos": [
+          {
+            "id": "riesgos",
+            "nombre": "Revisar riesgos",
+            "descripcion": "Ver la matriz y actualizar riesgos.",
+            "pasos": [
+              "control.tablero",
+              "control.listar_riesgos",
+              "control.editar_riesgo"
+            ]
+          },
+          {
+            "id": "cambio",
+            "nombre": "Decidir un cambio",
+            "descripcion": "Analizar y decidir una solicitud.",
+            "pasos": [
+              "control.listar_cambios",
+              "control.decidir_cambio"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Cuáles son los riesgos altos?",
+          "¿Qué cambios esperan decisión?"
+        ]
+      }
+    },
+    {
+      "id": "cierre",
+      "nombre": "Cierre y mejora",
+      "icono": "bi-flag",
+      "menu": {
+        "ruta": "/staff/cierre.html",
+        "orden": 60
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_lecciones",
+        "pm_beneficios",
+        "pm_evaluaciones"
+      ],
+      "mcp": {
+        "guia": "Acta de cierre con resultado, % de cumplimiento y satisfacción; lecciones aprendidas (repositorio de toda la PMO, aciertos y mejoras); beneficios esperados vs. logrados; evaluación financiera con VPN, TIR, payback y relación beneficio/costo (se calculan solos con inversión, tasa y flujos por año).",
+        "ejemplos": [
+          "Pídele: «Calcula el VPN de PRY-005: inversión $120 millones, tasa 12 %, flujos de 40, 50 y 60 millones»",
+          "Pídele: «¿Qué lecciones tenemos sobre proveedores?»"
+        ],
+        "flujos": [
+          {
+            "id": "cerrar",
+            "nombre": "Cerrar un proyecto",
+            "descripcion": "Acta, lecciones y beneficios.",
+            "pasos": [
+              "cierre.cerrar_proyecto",
+              "cierre.crear_leccion",
+              "cierre.crear_beneficio"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Qué beneficios se lograron?",
+          "¿Qué proyectos cerrados no tienen lecciones?"
+        ]
+      }
+    },
+    {
+      "id": "pmo",
+      "nombre": "Configuración PMO",
+      "icono": "bi-sliders",
+      "menu": {
+        "ruta": "/staff/pmo.html",
+        "orden": 80
+      },
+      "permisos": {
+        "ver": "admin",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_catalogos"
+      ],
+      "mcp": {
+        "guia": "Catálogos de la PMO: plataformas, áreas, tipos de inversión, categorías de riesgo, criterios de priorización (con peso %) y la metodología (entregables por fase que se copian a cada proyecto nuevo). Solo el propietario o un administrador los cambian.",
+        "ejemplos": [
+          "Pídele: «Agrega el entregable Plan de calidad a la fase de planificación»"
+        ],
+        "flujos": [],
+        "preguntas": [
+          "¿Qué entregables pide la metodología?"
+        ]
+      }
     }
   ]
 }

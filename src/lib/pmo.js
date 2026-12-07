@@ -1,0 +1,215 @@
+// Lógica común de PMO PMI: permisos por proyecto (varios PM), indicadores (valor ganado y salud tiempo·costo·método),
+// alertas del portafolio, evaluación financiera (VPN, TIR, payback) e historial de cada proyecto.
+import { HttpError } from './http.js';
+import { all, one, today } from './crud.js';
+
+export const ESTADOS = ['propuesta', 'aprobado', 'en_ejecucion', 'en_pausa', 'cerrado', 'cancelado'];
+export const FASES = ['inicio', 'planificacion', 'ejecucion', 'control', 'cierre'];
+export const ACTIVOS = ['aprobado', 'en_ejecucion', 'en_pausa'];
+export const esManager = (c) => ['owner', 'admin'].includes(c.role);
+export const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
+const r1 = (n) => Math.round(n * 10) / 10;
+const dias = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+
+// ---------- permisos ----------
+// El propietario y los administradores editan todo. El personal (PM) edita los proyectos donde figura como PM;
+// un PM puede sumar a otro PM a su proyecto (así un proyecto tiene varios PM).
+export async function esPM(c, proyectoId) {
+  return !!(await one(c.env, 'SELECT 1 FROM pm_proyecto_pms WHERE business_id = ? AND proyecto_id = ? AND user_id = ?', c.businessId, proyectoId, c.session?.user_id));
+}
+export async function puedeEditar(c, proyectoId) {
+  if (esManager(c)) return true;
+  return esPM(c, proyectoId);
+}
+export async function exigirEditar(c, proyectoId) {
+  const p = await one(c.env, 'SELECT id, nombre FROM pm_proyectos WHERE id = ? AND business_id = ?', Number(proyectoId) || 0, c.businessId);
+  if (!p) throw new HttpError(404, 'Proyecto no encontrado');
+  if (!(await puedeEditar(c, p.id))) throw new HttpError(403, 'Solo los PM de este proyecto, el propietario o un administrador pueden cambiarlo');
+  return p;
+}
+// Ids de los proyectos que esta persona puede editar (null = todos)
+export async function editables(c) {
+  if (esManager(c)) return null;
+  return new Set((await all(c.env, 'SELECT proyecto_id FROM pm_proyecto_pms WHERE business_id = ? AND user_id = ?', c.businessId, c.session?.user_id)).map((r) => r.proyecto_id));
+}
+
+// ---------- historial (línea de tiempo de la ficha 360) ----------
+export async function historial(c, proyectoId, texto, icono = 'bi-dot') {
+  try {
+    await c.env.DB.prepare('INSERT INTO pm_historial (business_id, proyecto_id, ts, user_id, autor, icono, texto) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(c.businessId, proyectoId, Date.now(), c.session?.user_id || null, c.session?.name || c.session?.email || (c.origin === 'mcp' ? 'IA' : null), icono, String(texto).slice(0, 300)).run();
+  } catch (e) { console.error('historial', e.message); }
+}
+
+// Entidad hija de un proyecto para lib/crud.js: solo los PM del proyecto (o owner/admin) crean, editan y borran;
+// cada cambio queda en la línea de tiempo del proyecto.
+export function hija(def) {
+  const titulo = (row) => (def.title && row?.[def.title] ? ` «${String(row[def.title]).slice(0, 60)}»` : '');
+  return {
+    ...def,
+    refs: { proyecto_id: 'pm_proyectos', ...(def.refs || {}) },
+    crear: 'tenant', borrar: 'tenant',
+    async beforeCreate(c, row, body) { await exigirEditar(c, row.proyecto_id); await def.beforeCreate?.(c, row, body); },
+    async afterCreate(c, id, row) { await historial(c, row.proyecto_id, `Agregó ${def.label}${titulo(row)}`, def.icono); await def.afterCreate?.(c, id, row); },
+    async beforeUpdate(c, row, before) {
+      await exigirEditar(c, before.proyecto_id);
+      if (row.proyecto_id && row.proyecto_id !== before.proyecto_id) await exigirEditar(c, row.proyecto_id);
+      await def.beforeUpdate?.(c, row, before);
+    },
+    async afterUpdate(c, id, row, before) {
+      const cambio = row.estado && row.estado !== before.estado ? ` → ${String(row.estado).replace(/_/g, ' ')}` : '';
+      await historial(c, before.proyecto_id, `Actualizó ${def.label}${titulo({ ...before, ...row })}${cambio}`, def.icono);
+      await def.afterUpdate?.(c, id, row, before);
+    },
+    async beforeDelete(c, before) { await exigirEditar(c, before.proyecto_id); await def.beforeDelete?.(c, before); },
+    async afterDelete(c, before) { await historial(c, before.proyecto_id, `Borró ${def.label}${titulo(before)}`, 'bi-trash'); await def.afterDelete?.(c, before); },
+  };
+}
+
+// ---------- evaluación financiera ----------
+export function finanzas(inversion, tasaPct, flujos) {
+  const r = Number(tasaPct) / 100, f = (flujos || []).map(Number).filter((x) => Number.isFinite(x));
+  const vpnA = (tasa) => -inversion + f.reduce((s, x, i) => s + x / (1 + tasa) ** (i + 1), 0);
+  const vpn = Math.round(vpnA(r));
+  // TIR por bisección (si hay cambio de signo)
+  let tir = null;
+  if (inversion > 0 && f.some((x) => x > 0)) {
+    let lo = -0.99, hi = 10;
+    if (vpnA(lo) * vpnA(hi) < 0) {
+      for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (vpnA(lo) * vpnA(mid) <= 0) hi = mid; else lo = mid; }
+      tir = r1(((lo + hi) / 2) * 100);
+    }
+  }
+  // Payback simple en años (con fracción)
+  let payback = null, acum = -inversion;
+  for (let i = 0; i < f.length; i++) {
+    const antes = acum; acum += f[i];
+    if (acum >= 0 && f[i] > 0) { payback = r1(i + (-antes) / f[i]); break; }
+  }
+  if (inversion <= 0) payback = 0;
+  const vpBeneficios = f.reduce((s, x, i) => s + x / (1 + r) ** (i + 1), 0);
+  return { vpn, tir, payback, beneficio_costo: inversion > 0 ? Math.round((vpBeneficios / inversion) * 100) / 100 : null };
+}
+
+// ---------- indicadores ----------
+// Por proyecto: avance real (tareas ponderadas por duración) contra planeado a hoy, valor ganado (PV, EV, AC, SPI, CPI),
+// cumplimiento de la metodología (entregables aprobados), salud ponderada (tiempo·costo·método) y semáforo.
+export async function indicadores(env, businessId, soloId = null) {
+  const hoy = today(), mesHoy = hoy.slice(0, 7);
+  const w = soloId ? ' AND proyecto_id = ?' : '';
+  const a = soloId ? [businessId, soloId] : [businessId];
+  const [proys, tareas, costos, ents, riesgos, cambios, auds] = await Promise.all([
+    all(env, `SELECT * FROM pm_proyectos WHERE business_id = ?${soloId ? ' AND id = ?' : ''}`, ...a),
+    all(env, `SELECT proyecto_id, nombre, inicio, fin, avance, estado, hito FROM pm_tareas WHERE business_id = ?${w}`, ...a),
+    all(env, `SELECT proyecto_id, mes, SUM(presupuesto) p, SUM(ejecutado) e FROM pm_costos WHERE business_id = ?${w} GROUP BY proyecto_id, mes`, ...a),
+    all(env, `SELECT proyecto_id, estado, calidad, fecha_compromiso FROM pm_entregables WHERE business_id = ?${w}`, ...a),
+    all(env, `SELECT proyecto_id, probabilidad, impacto, estado FROM pm_riesgos WHERE business_id = ?${w}`, ...a),
+    all(env, `SELECT proyecto_id, estado FROM pm_cambios WHERE business_id = ?${w}`, ...a),
+    all(env, `SELECT proyecto_id, estado FROM pm_auditorias WHERE business_id = ?${w}`, ...a),
+  ]);
+  const by = (rows) => { const m = new Map(); for (const r of rows) { if (!m.has(r.proyecto_id)) m.set(r.proyecto_id, []); m.get(r.proyecto_id).push(r); } return m; };
+  const T = by(tareas), C = by(costos), E = by(ents), R = by(riesgos), K = by(cambios), A = by(auds);
+  const out = new Map();
+  for (const p of proys) {
+    const ts = (T.get(p.id) || []).filter((t) => t.inicio && t.fin);
+    let peso = 0, real = 0, plan = 0;
+    for (const t of ts) {
+      const d = Math.max(1, dias(t.inicio, t.fin) + 1);
+      const trans = hoy < t.inicio ? 0 : hoy >= t.fin ? 1 : (dias(t.inicio, hoy) + 1) / d;
+      peso += d; real += d * (t.estado === 'hecha' ? 100 : t.avance) / 100; plan += d * trans;
+    }
+    let avReal = peso ? real / peso : null, avPlan = peso ? plan / peso : null;
+    if (avPlan == null && p.fecha_inicio && p.fecha_fin) {
+      const d = Math.max(1, dias(p.fecha_inicio, p.fecha_fin));
+      avPlan = hoy < p.fecha_inicio ? 0 : hoy >= p.fecha_fin ? 1 : dias(p.fecha_inicio, hoy) / d;
+    }
+    const cs = C.get(p.id) || [];
+    const presPlan = cs.reduce((s, x) => s + x.p, 0);
+    const bac = presPlan || p.presupuesto || 0;
+    const ac = cs.reduce((s, x) => s + x.e, 0);
+    const pv = presPlan ? cs.filter((x) => x.mes <= mesHoy).reduce((s, x) => s + x.p, 0) : bac * (avPlan ?? 0);
+    const ev = bac * (avReal ?? 0);
+    const spi = avPlan ? (avReal ?? 0) / avPlan : null;
+    const cpi = ac > 0 ? ev / ac : null;
+    const es = (E.get(p.id) || []).filter((x) => x.estado !== 'no_aplica');
+    const aprob = es.filter((x) => x.estado === 'aprobado').length;
+    const metodo = es.length ? aprob / es.length : null;
+    const sTiempo = spi == null ? 100 : Math.min(1, spi) * 100;
+    const sCosto = cpi == null ? (bac && ac > bac ? 60 : 100) : Math.min(1, cpi) * 100;
+    const sMetodo = metodo == null ? 100 : Math.min(100, (metodo / Math.max(0.05, avPlan ?? 1)) * 100);
+    const pesos = (p.peso_tiempo || 0) + (p.peso_costo || 0) + (p.peso_metodo || 0) || 100;
+    const salud = Math.round((sTiempo * p.peso_tiempo + sCosto * p.peso_costo + sMetodo * p.peso_metodo) / pesos);
+    const rs = R.get(p.id) || [];
+    const riesgosAltos = rs.filter((x) => x.estado !== 'cerrado' && x.probabilidad * x.impacto >= 15).length;
+    const tareasVencidas = (T.get(p.id) || []).filter((t) => t.fin && t.fin < hoy && t.estado !== 'hecha').length;
+    const entVencidos = (E.get(p.id) || []).filter((x) => x.fecha_compromiso && x.fecha_compromiso < hoy && !['aprobado', 'no_aplica'].includes(x.estado)).length;
+    const cambiosPend = (K.get(p.id) || []).filter((x) => ['solicitado', 'en_analisis'].includes(x.estado)).length;
+    const audAbiertas = (A.get(p.id) || []).filter((x) => x.estado === 'con_hallazgos').length;
+    const activo = ACTIVOS.includes(p.estado);
+    out.set(p.id, {
+      avance_real: avReal == null ? null : Math.round(avReal * 100), avance_plan: avPlan == null ? null : Math.round(avPlan * 100),
+      bac: Math.round(bac), pv: Math.round(pv), ev: Math.round(ev), ac: Math.round(ac),
+      spi: spi == null ? null : Math.round(spi * 100) / 100, cpi: cpi == null ? null : Math.round(cpi * 100) / 100,
+      eac: cpi ? Math.round(bac / cpi) : Math.round(bac), metodo: metodo == null ? null : Math.round(metodo * 100),
+      entregables: es.length, aprobados: aprob,
+      salud: activo ? salud : null, semaforo: !activo ? 'gris' : salud >= 90 ? 'verde' : salud >= 70 ? 'amarillo' : 'rojo',
+      riesgos_abiertos: rs.filter((x) => x.estado !== 'cerrado').length, riesgos_altos: riesgosAltos,
+      tareas_vencidas: tareasVencidas, entregables_vencidos: entVencidos, cambios_pendientes: cambiosPend, auditorias_abiertas: audAbiertas,
+      sobrecosto: bac > 0 && ac > bac,
+    });
+  }
+  return out;
+}
+
+// Alertas del portafolio: lo que necesita atención hoy (para el tablero, el Inicio y la IA)
+export function alertas(proys, ind) {
+  const out = [];
+  for (const p of proys) {
+    const i = ind.get(p.id);
+    if (!i || !ACTIVOS.includes(p.estado)) continue;
+    const ruta = `/staff/proyectos.html#p=${p.id}`;
+    if (i.semaforo === 'rojo') out.push({ nivel: 'urgente', icono: 'bi-exclamation-octagon', texto: `${p.codigo} · salud ${i.salud}%: revisa tiempo, costo y entregables`, ruta, proyecto_id: p.id });
+    if (i.sobrecosto) out.push({ nivel: 'urgente', icono: 'bi-cash-stack', texto: `${p.codigo} superó su presupuesto`, ruta, proyecto_id: p.id });
+    if (i.riesgos_altos) out.push({ nivel: 'urgente', icono: 'bi-shield-exclamation', texto: `${p.codigo}: ${i.riesgos_altos} riesgo(s) alto(s) sin cerrar`, ruta: `/staff/control.html#p=${p.id}`, proyecto_id: p.id });
+    if (i.tareas_vencidas) out.push({ nivel: 'aviso', icono: 'bi-calendar-x', texto: `${p.codigo}: ${i.tareas_vencidas} tarea(s) vencida(s)`, ruta: `/staff/ejecucion.html#p=${p.id}`, proyecto_id: p.id });
+    if (i.entregables_vencidos) out.push({ nivel: 'aviso', icono: 'bi-file-earmark-x', texto: `${p.codigo}: ${i.entregables_vencidos} entregable(s) atrasado(s)`, ruta: `/staff/ejecucion.html#p=${p.id}`, proyecto_id: p.id });
+    if (i.cambios_pendientes) out.push({ nivel: 'aviso', icono: 'bi-arrow-left-right', texto: `${p.codigo}: ${i.cambios_pendientes} solicitud(es) de cambio por decidir`, ruta: `/staff/control.html#p=${p.id}`, proyecto_id: p.id });
+    if (i.auditorias_abiertas) out.push({ nivel: 'aviso', icono: 'bi-clipboard-check', texto: `${p.codigo}: auditoría con hallazgos abiertos`, ruta: `/staff/control.html#p=${p.id}`, proyecto_id: p.id });
+    if (p.fecha_fin && p.fecha_fin < today()) out.push({ nivel: 'aviso', icono: 'bi-hourglass-bottom', texto: `${p.codigo} pasó su fecha de fin (${p.fecha_fin}) y sigue abierto`, ruta, proyecto_id: p.id });
+  }
+  return out.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'urgente' ? -1 : 1));
+}
+
+// Puntaje de priorización 0..100 con los criterios de Configuración (peso %) y puntajes 1..5 del proyecto
+export function prioridad(criterios, puntajes) {
+  const cs = criterios.filter((c) => c.activo);
+  const total = cs.reduce((s, c) => s + (c.peso || 0), 0);
+  if (!total) return null;
+  return Math.round(cs.reduce((s, c) => s + (c.peso || 0) * (Number(puntajes?.[c.id]) || 0) / 5, 0) / total * 1000) / 10;
+}
+
+// Catálogos iniciales de la PMO (se crean la primera vez que el negocio abre la app)
+export const CATALOGO_INICIAL = [
+  ['plataforma', 'Operaciones'], ['plataforma', 'Tecnología'], ['plataforma', 'Comercial'],
+  ['area', 'Ingeniería'], ['area', 'Finanzas'], ['area', 'Talento humano'],
+  ['tipo_inversion', 'Crecimiento', 'Amplía capacidad o mercado'], ['tipo_inversion', 'Sostenimiento', 'Mantiene la operación'],
+  ['tipo_inversion', 'Cumplimiento', 'Normativo o legal'], ['tipo_inversion', 'Mejora', 'Eficiencia y productividad'],
+  ['categoria_riesgo', 'Técnico'], ['categoria_riesgo', 'Financiero'], ['categoria_riesgo', 'Cronograma'],
+  ['categoria_riesgo', 'Proveedores'], ['categoria_riesgo', 'Legal y regulatorio'], ['categoria_riesgo', 'Personas'],
+  ['criterio', 'Alineación estratégica', null, 30], ['criterio', 'Retorno financiero', null, 25], ['criterio', 'Urgencia', null, 15],
+  ['criterio', 'Riesgo (menor es mejor)', null, 15], ['criterio', 'Capacidad para ejecutarlo', null, 15],
+  ['plantilla', 'Acta de constitución (Project Charter)', null, null, 'inicio'], ['plantilla', 'Registro de interesados', null, null, 'inicio'],
+  ['plantilla', 'Plan de gestión del proyecto', null, null, 'planificacion'], ['plantilla', 'EDT / alcance detallado', null, null, 'planificacion'],
+  ['plantilla', 'Cronograma línea base', null, null, 'planificacion'], ['plantilla', 'Presupuesto línea base', null, null, 'planificacion'],
+  ['plantilla', 'Matriz de riesgos', null, null, 'planificacion'], ['plantilla', 'Plan de comunicaciones', null, null, 'planificacion'],
+  ['plantilla', 'Informe de avance', null, null, 'ejecucion'], ['plantilla', 'Actas de reunión', null, null, 'ejecucion'],
+  ['plantilla', 'Control de cambios', null, null, 'control'], ['plantilla', 'Informe de desempeño', null, null, 'control'],
+  ['plantilla', 'Acta de cierre y aceptación', null, null, 'cierre'], ['plantilla', 'Lecciones aprendidas', null, null, 'cierre'],
+];
+export async function asegurarCatalogo(env, businessId) {
+  if (await one(env, 'SELECT 1 FROM pm_catalogos WHERE business_id = ? LIMIT 1', businessId)) return;
+  const t = Date.now();
+  await env.DB.batch(CATALOGO_INICIAL.map(([tipo, nombre, detalle = null, peso = null, fase = null], i) =>
+    env.DB.prepare('INSERT INTO pm_catalogos (business_id, tipo, nombre, detalle, peso, fase, orden, activo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+      .bind(businessId, tipo, nombre, detalle, peso, fase, i, t, t)));
+}
