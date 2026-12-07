@@ -7,4 +7,5 @@ IA: herramientas en `src/ia/control.js` (llaman a las mismas rutas con `llamar()
 Pruebas: `npm run db:migrate:local && npm test` → «Todo bien». Ejemplo con datos: `node scripts/seed-ejemplo.mjs`.
 Trampas: nunca cachear `/staff/*` ni `/api/*`; Turnstile se verifica en el Worker; secrets nunca en el código; en móvil el menú va a la derecha.
 Permisos de proyecto: owner/admin editan todo; staff solo los proyectos donde es PM (`pm_proyecto_pms`, varios PM por proyecto) — usar `exigirEditar` de `src/lib/pmo.js`.
+Aprobaciones: toda decisión pasa por `decidir()` de `src/lib/aprobar.js` (quién puede: `puedeAprobar`; roles PMO en `pm_miembros`). Documentos: bloques validados en `src/api/documentos.js`; biblioteca PMI en `src/lib/documentos-pmi.js`. Migración 0003 = oficina y documentos.
 Estado: versión de reglas, fecha y pendientes en el README.

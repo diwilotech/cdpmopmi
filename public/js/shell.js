@@ -226,14 +226,29 @@
   window.DW = { ready, applyTheme };
 
   // Cabecera de agente en los módulos propios: su agente de IA (con su estrategia editable) y el chat. Los tableros los pinta cada página.
-  const CAB = { proyectos: [], estrategia: [], planificacion: [], ejecucion: [], control: [], cierre: [] };
+  const CAB = { proyectos: [], estrategia: [], planificacion: [], ejecucion: [], control: [], cierre: [], oficina: [], documentos: [] };
   ready.then(async (me) => {
     const main = document.querySelector('main[data-modulo]'), id = main?.dataset.modulo;
     if (!id || !CAB[id] || !me?.pageAllowed) return;
-    const host = document.createElement('div');
-    (main.querySelector('.dw-page-head') || main.firstElementChild).after(host);
-    if (!window.DwAgenteMod) await new Promise((ok) => { const s = document.createElement('script'); s.src = '/m/agentemod.js'; s.onload = s.onerror = ok; document.head.appendChild(s); });
-    const stats = [];
-    if (window.DwAgenteMod) window.DwAgenteMod.montar(host, { modulo: id, stats }); else host.remove();
+    // Plegado en una barra delgada para que el tablero quede arriba; el agente se carga al abrirlo (y queda abierto si así se dejó)
+    const box = document.createElement('details');
+    box.className = 'dw-agente-pleg';
+    const clave = 'dw_agente_abierto';
+    box.innerHTML = `<summary><i class="bi bi-stars"></i><span><b>Agente de ${main.dataset.titulo || 'este módulo'}</b><span class="d-none d-sm-inline text-body-secondary"> · pregúntale qué hay pendiente o pídele que haga algo</span></span><i class="bi bi-chevron-down ms-auto"></i></summary><div class="pt-2"></div>`;
+    (main.querySelector('.dw-page-head') || main.firstElementChild).after(box);
+    if (!document.getElementById('dw-agente-pleg-css')) {
+      const st = document.createElement('style'); st.id = 'dw-agente-pleg-css';
+      st.textContent = '.dw-agente-pleg{margin-bottom:14px}.dw-agente-pleg>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:9px 14px;border:1px solid var(--dw-borde,rgba(0,0,0,.1));border-radius:12px;background:var(--bs-body-bg);cursor:pointer;font-size:.9rem}.dw-agente-pleg>summary::-webkit-details-marker{display:none}.dw-agente-pleg>summary>.bi-stars{color:var(--dw-p);font-size:1.1rem}.dw-agente-pleg[open]>summary>.bi-chevron-down{transform:rotate(180deg)}.dw-agente-pleg>summary:hover{border-color:var(--dw-p)}';
+      document.head.appendChild(st);
+    }
+    let montado = false;
+    const montar = async () => {
+      if (montado) return; montado = true;
+      if (!window.DwAgenteMod) await new Promise((ok) => { const s = document.createElement('script'); s.src = '/m/agentemod.js'; s.onload = s.onerror = ok; document.head.appendChild(s); });
+      const host = box.querySelector('div');
+      if (window.DwAgenteMod) window.DwAgenteMod.montar(host, { modulo: id, stats: [] }); else host.innerHTML = '<p class="small text-body-secondary mb-0">El agente no está disponible ahora.</p>';
+    };
+    box.addEventListener('toggle', () => { try { localStorage.setItem(clave, box.open ? '1' : '0'); } catch (_) { /* sin almacenamiento */ } if (box.open) montar(); });
+    try { if (localStorage.getItem(clave) === '1') box.open = true; } catch (_) { /* sin almacenamiento */ }
   }).catch(() => {});
 })();

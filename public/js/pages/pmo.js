@@ -16,6 +16,8 @@
   const T_CAMBIO = { solicitado: ['Solicitado', 'secondary'], en_analisis: ['En análisis', 'warning'], aprobado: ['Aprobado', 'success'], rechazado: ['Rechazado', 'danger'], implementado: ['Implementado', 'info'] };
   const T_AUD = { planeada: ['Planeada', 'secondary'], en_curso: ['En curso', 'primary'], con_hallazgos: ['Con hallazgos', 'warning'], cerrada: ['Cerrada', 'success'] };
   const T_BEN = { esperado: ['Esperado', 'secondary'], en_medicion: ['En medición', 'primary'], logrado: ['Logrado', 'success'], parcial: ['Parcial', 'warning'], no_logrado: ['No logrado', 'danger'] };
+  const T_ORDEN = { borrador: ['Borrador', 'secondary'], pendiente: ['Pendiente de aprobación', 'warning'], aprobada: ['Aprobada', 'info'], rechazada: ['Rechazada', 'danger'], en_ejecucion: ['En ejecución', 'primary'], completada: ['Completada', 'success'], anulada: ['Anulada', 'light'] };
+  const PRIORIDAD = { baja: ['Baja', 'light'], media: ['Media', 'secondary'], alta: ['Alta', 'warning'], urgente: ['Urgente', 'danger'] };
   const opts = (o) => Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
   const chip = (map, k) => { const [l, t] = map[k] || [k || '—', 'light']; return `<span class="badge rounded-pill text-bg-${t}">${esc(l)}</span>`; };
   const estado = (e) => chip(ESTADOS, e);
@@ -80,6 +82,9 @@
   const catOpts = (arr, vacio = '—') => [['', vacio], ...(arr || []).filter((x) => x.activo !== 0).map((x) => [x.id, x.nombre])];
   const escala = (k, label) => ({ k, label, type: 'select', options: [['', '—'], ['1', '1 · Muy bajo'], ['2', '2 · Bajo'], ['3', '3 · Medio'], ['4', '4 · Alto'], ['5', '5 · Muy alto']] });
   const CAMPOS = {
+    ordenes: (L) => [P(L), { k: 'titulo', label: 'Trabajo que se autoriza', required: true }, { k: 'responsable', label: 'Responsable', required: true },
+      { k: 'fecha_inicio', label: 'Inicio', type: 'date', required: true }, { k: 'fecha_fin', label: 'Fin', type: 'date' }, { k: 'presupuesto', label: 'Presupuesto autorizado', type: 'money' },
+      { k: 'prioridad', label: 'Prioridad', type: 'select', options: opts(PRIORIDAD), default: 'media' }, { k: 'alcance', label: 'Alcance (qué incluye)', type: 'long', required: true }, { k: 'entregables', label: 'Entregables esperados', type: 'long' }],
     tareas: (L, X) => [P(L), { k: 'nombre', label: 'Tarea', required: true }, { k: 'grupo', label: 'Grupo o paquete de trabajo', placeholder: 'Diseño, Construcción…' },
       { k: 'responsable', label: 'Responsable' }, { k: 'inicio', label: 'Inicio', type: 'date' }, { k: 'fin', label: 'Fin', type: 'date' },
       { k: 'avance', label: 'Avance %', type: 'int', default: 0 }, { k: 'estado', label: 'Estado', type: 'select', options: opts(T_TAREA) },
@@ -119,8 +124,18 @@
   };
 
   // ---------- columnas y acciones de cada entidad ----------
-  const BASE = { tareas: 'planificacion', costos: 'planificacion', recursos: 'planificacion', entregables: 'ejecucion', riesgos: 'control', cambios: 'control', auditorias: 'control', lecciones: 'cierre', beneficios: 'cierre', evaluaciones: 'cierre' };
+  const BASE = { ordenes: 'oficina', tareas: 'planificacion', costos: 'planificacion', recursos: 'planificacion', entregables: 'ejecucion', riesgos: 'control', cambios: 'control', auditorias: 'control', lecciones: 'cierre', beneficios: 'cierre', evaluaciones: 'cierre' };
   const DEF = {
+    ordenes: { title: 'orden de ejecución', newText: 'Nueva orden', icon: 'bi-clipboard2-check', empty: 'Sin órdenes de ejecución. Una orden autoriza iniciar un trabajo: alcance, responsable, fechas y presupuesto; la aprueba la dirección en la Central de aprobaciones.',
+      columns: () => [{ label: 'Orden', main: true, html: (r) => `<b>${esc(r.numero)}</b> ${esc(r.titulo)}<div class="small text-body-secondary fw-normal">${esc(r.responsable || 'Sin responsable')}</div>` },
+        { label: 'Fechas', html: (r) => `<span class="small">${day(r.fecha_inicio)} → ${day(r.fecha_fin)}</span>` }, { label: 'Presupuesto', cls: 'text-end', html: (r) => money(r.presupuesto) },
+        { label: 'Prioridad', html: (r) => chip(PRIORIDAD, r.prioridad) },
+        { label: 'Estado', html: (r) => chip(T_ORDEN, r.estado) + (r.decision_por ? `<div class="small text-body-secondary">${esc(r.decision_por)} · ${day(r.decision_en)}</div>` : '') + (r.decision_nota && r.estado === 'rechazada' ? `<div class="small text-danger">${esc(r.decision_nota)}</div>` : '') }],
+      filters: [{ k: 'estado', options: [['', 'Todos los estados'], ...opts(T_ORDEN)] }],
+      acciones: (r, ed) => `<button class="btn btn-sm btn-outline-secondary" data-act="imprimirOrden" title="Imprimir la orden"><i class="bi bi-printer"></i></button>${ed && !window.DW?.me?.business?.readOnly ? ({
+        borrador: '<button class="btn btn-sm btn-outline-warning" data-act="solicitar">Enviar a aprobación</button>', rechazada: '<button class="btn btn-sm btn-outline-warning" data-act="solicitar">Reenviar</button>',
+        aprobada: '<button class="btn btn-sm btn-outline-primary" data-act="ejecutar">Iniciar</button>', en_ejecucion: '<button class="btn btn-sm btn-outline-success" data-act="completar">Completar</button>' }[r.estado] || '')
+        + (['completada', 'anulada'].includes(r.estado) ? '' : ' <button class="btn btn-sm btn-outline-danger" data-act="anular" title="Anular"><i class="bi bi-x-circle"></i></button>') : ''}` },
     tareas: { title: 'tarea', newText: 'Nueva tarea', icon: 'bi-list-check', empty: 'Aún no hay tareas. Arma el cronograma con fechas e hitos.',
       columns: (L) => [{ label: 'Tarea', main: true, html: (r) => `${r.hito ? '<i class="bi bi-diamond-fill text-warning me-1" title="Hito"></i>' : ''}${esc(r.nombre)}${r.grupo ? `<div class="small text-body-secondary fw-normal">${esc(r.grupo)}</div>` : ''}` },
         { label: 'Fechas', html: (r) => `<span class="small">${day(r.inicio)} → ${day(r.fin)}</span>` }, { label: 'Avance', html: (r) => C.meter(r.avance, 100) },
@@ -191,6 +206,14 @@
 
   // Acciones de fila: subir documento, revisión de calidad, decidir un cambio
   async function accion(a, r, listo) {
+    if (a === 'solicitar') { try { const x = await api(`/api/oficina/ordenes/${r.id}/solicitar`, { method: 'POST' }); toast(x.estado === 'aprobada' ? 'Orden aprobada (no supera el umbral de la PMO)' : 'Enviada a la Central de aprobaciones'); listo(); } catch (x) { toast(x.message, false); } return; }
+    if (a === 'ejecutar' || a === 'completar') { try { await api(`/api/oficina/ordenes/${r.id}/avanzar`, { method: 'POST', body: { estado: a === 'ejecutar' ? 'en_ejecucion' : 'completada' } }); toast(a === 'ejecutar' ? 'Orden en ejecución' : 'Orden completada'); listo(); } catch (x) { toast(x.message, false); } return; }
+    if (a === 'anular') {
+      const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">Anular ${esc(r.numero)}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><textarea class="form-control" name="nota" rows="3" required placeholder="¿Por qué se anula?"></textarea><div class="small text-danger mt-2" data-err></div></div><div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Anular orden</button></div></form>`);
+      el.querySelector('form').onsubmit = async (e) => { e.preventDefault(); try { await api(`/api/oficina/ordenes/${r.id}/avanzar`, { method: 'POST', body: { estado: 'anulada', nota: e.target.nota.value } }); m.hide(); toast('Orden anulada'); listo(); } catch (x) { el.querySelector('[data-err]').textContent = x.message; } };
+      return;
+    }
+    if (a === 'imprimirOrden') return imprimirOrden(r);
     if (a === 'subir') {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx';
       inp.onchange = async () => {
@@ -233,29 +256,8 @@
   }
 
   // ---------- Gantt (HTML, sin librerías) ----------
-  function gantt(el, tareas, { onOpen } = {}) {
-    const ts = tareas.filter((t) => t.inicio && t.fin);
-    if (!ts.length) { el.innerHTML = window.App.empty('bi-bar-chart-steps', 'Agrega tareas con fecha de inicio y fin para ver el cronograma.'); return; }
-    const ms = (d) => Date.parse(d + 'T12:00:00Z');
-    const hoy = C.todayCo();
-    const a = Math.min(...ts.map((t) => ms(t.inicio))), b = Math.max(...ts.map((t) => ms(t.fin))) + 86400000;
-    const pos = (d) => ((ms(d) - a) / (b - a)) * 100;
-    const grupos = [...new Set(ts.map((t) => t.grupo || ''))];
-    const meses = []; for (let d = new Date(a); d.getTime() < b; d.setUTCMonth(d.getUTCMonth() + 1, 1)) meses.push(d.toISOString().slice(0, 7));
-    let html = `<div class="h">Tarea</div><div class="h" style="position:relative">${meses.length <= 14 ? meses.map((m) => `<span class="small text-body-secondary" style="position:absolute;left:${Math.max(0, pos(m + '-01')).toFixed(2)}%;top:6px">${esc(C.monthName(m))}</span>`).join('') : `${day(new Date(a).toISOString())} → ${day(new Date(b).toISOString())}`}&nbsp;</div>`;
-    const hoyL = hoy >= new Date(a).toISOString().slice(0, 10) && ms(hoy) <= b ? `<span class="hoy" style="left:${pos(hoy).toFixed(2)}%"></span>` : '';
-    for (const g of grupos) {
-      if (grupos.length > 1 || g) html += `<div class="g">${esc(g || 'Sin grupo')}</div>`;
-      for (const t of ts.filter((x) => (x.grupo || '') === g)) {
-        const late = t.fin < hoy && t.estado !== 'hecha';
-        const left = pos(t.inicio), w = Math.max(0.8, pos(t.fin) + (86400000 / (b - a)) * 100 - left);
-        html += `<div class="n" data-t="${t.id}" title="${esc(t.nombre)}">${esc(t.nombre)}</div><div class="b">${hoyL}${t.hito ? `<span class="hito" data-t="${t.id}" style="left:${pos(t.fin).toFixed(2)}%" title="${esc(t.nombre)} · ${day(t.fin)}"></span>`
-          : `<span class="bar ${late ? 'late' : ''}" data-t="${t.id}" style="left:${left.toFixed(2)}%;width:${w.toFixed(2)}%" title="${esc(t.nombre)} · ${day(t.inicio)} → ${day(t.fin)} · ${t.estado === 'hecha' ? 100 : t.avance}%${late ? ' · vencida' : ''}"><i style="width:${t.estado === 'hecha' ? 100 : t.avance}%"></i></span>`}</div>`;
-      }
-    }
-    el.innerHTML = `<div class="pm-gantt">${html}</div><div class="small text-body-secondary mt-2"><span class="me-3"><i class="bi bi-square-fill" style="color:var(--dw-p)"></i> avance</span><span class="me-3"><i class="bi bi-diamond-fill text-warning"></i> hito</span><span class="me-3"><i class="bi bi-dash-lg text-danger"></i> hoy</span><span><i class="bi bi-square text-danger"></i> vencida</span></div>`;
-    if (onOpen) el.onclick = (e) => { const x = e.target.closest('[data-t]'); if (x) onOpen(ts.find((t) => String(t.id) === x.dataset.t)); };
-  }
+  // Gantt interactivo (public/js/pages/gantt.js): mover, estirar, avance y dependencias arrastrando
+  function gantt(el, tareas, opts = {}) { return window.PMGantt(el, tareas, opts); }
 
   // ---------- matriz de riesgos 5×5 (filas: impacto 5→1; columnas: probabilidad 1→5) ----------
   function matriz(el, m) {
@@ -368,7 +370,7 @@
     const TABS = [['resumen', 'Resumen', true], ['alcance', 'Alcance', true], ['cronograma', 'Cronograma', activos.has('planificacion')], ['costos', 'Costos', activos.has('planificacion')],
       ['equipo', 'Equipo', activos.has('planificacion')], ['tareas', 'Tareas', activos.has('ejecucion')], ['entregables', 'Entregables y calidad', activos.has('ejecucion')],
       ['riesgos', 'Riesgos', activos.has('control')], ['cambios', 'Cambios', activos.has('control')], ['auditorias', 'Auditorías', activos.has('control')],
-      ['cierre', 'Cierre y beneficios', activos.has('cierre')], ['historial', 'Historial', true]].filter((t) => t[2]);
+      ['cierre', 'Cierre y beneficios', activos.has('cierre')], ['ordenes', 'Órdenes de ejecución', activos.has('oficina')], ['documentos', 'Documentos', activos.has('documentos')], ['historial', 'Historial', true]].filter((t) => t[2]);
     if (!TABS.some((t) => t[0] === tab)) tab = 'resumen';
     host.innerHTML = `<div class="pm-head"><div><div class="d-flex flex-wrap align-items-center gap-2">${volver ? '<button class="btn btn-sm btn-light pm-noprint" data-volver><i class="bi bi-arrow-left"></i></button>' : ''}<h2>${esc(p.codigo)} · ${esc(p.nombre)}</h2>${estado(p.estado)}${semaforo(i)}</div>
         <div class="meta mt-1">Fase de ${esc(FASES[p.fase] || p.fase)} · ${day(p.fecha_inicio)} → ${day(p.fecha_fin)} · PM: ${f.pms.length ? f.pms.map((x) => esc(x.nombre)).join(', ') : '<span class="text-danger">sin PM</span>'}${p.sponsor ? ` · Sponsor: ${esc(p.sponsor)}` : ''}</div></div>
@@ -405,7 +407,7 @@
           <div class="dv-p"><h3>Riesgos del proyecto</h3><div class="sub">Probabilidad × impacto</div><div data-mat></div></div></div>
           <div class="dv-g"><div class="dv-p"><h3>Cronograma</h3><div class="sub">Tareas, hitos y avance</div><div data-gantt></div></div><div class="dv-p"><h3>Lo último</h3><div class="sub">Línea de tiempo</div><div data-tl></div></div></div>`;
         matriz(cuerpo.querySelector('[data-mat]'), matrizDe(f.riesgos));
-        gantt(cuerpo.querySelector('[data-gantt]'), f.tareas);
+        gantt(cuerpo.querySelector('[data-gantt]'), f.tareas, { onOpen: () => recargarTab('cronograma') });
         const tl = cuerpo.querySelector('[data-tl]');
         if (V && f.historial.length) V.linea_de_tiempo(tl, f.historial.slice(0, 8).map((h) => ({ fecha: new Date(h.ts).toISOString(), titulo: h.texto, detalle: h.autor || '', icono: h.icono })));
         else tl.innerHTML = '<p class="small text-body-secondary">Sin movimientos.</p>';
@@ -413,9 +415,9 @@
         cuerpo.innerHTML = `<div class="dw-card">${ed ? '<div class="text-end mb-2"><button class="btn btn-sm btn-primary" data-alc><i class="bi bi-pencil me-1"></i>Editar alcance</button></div>' : ''}${dl([['Alcance', esc(p.alcance)], ['Incluye', esc(p.incluye)], ['No incluye', esc(p.excluye)], ['Supuestos', esc(p.supuestos)], ['Restricciones', esc(p.restricciones)], ['Criterios de éxito', esc(p.criterios_exito)], ['Objetivos específicos', esc(p.objetivos_especificos)]])}</div>`;
         cuerpo.querySelector('[data-alc]')?.addEventListener('click', async () => { if (await formProyecto(p, { alcance: true })) recargar(); });
       } else if (k === 'cronograma') {
-        cuerpo.innerHTML = '<div class="dw-card mb-3" data-g></div><div data-t></div>';
-        gantt(cuerpo.querySelector('[data-g]'), f.tareas);
-        await tabla(cuerpo.querySelector('[data-t]'), 'tareas', { proyectoId: id, editable: ed, onChanged: recargar, extra: { tareas: f.tareas } });
+        cuerpo.innerHTML = '<div class="mb-3" data-g></div><div data-t></div>';
+        const tt = await tabla(cuerpo.querySelector('[data-t]'), 'tareas', { proyectoId: id, editable: ed, onChanged: recargar, extra: { tareas: f.tareas } });
+        gantt(cuerpo.querySelector('[data-g]'), f.tareas, { editable: ed, onOpen: (x) => ed && tt.edit(x), onChanged: () => { tt.load(); lista(true); } });
       } else if (k === 'costos') {
         cuerpo.innerHTML = '<div class="dv-p mb-3"><h3>Curva S del proyecto</h3><div class="sub">Presupuesto vs. ejecutado acumulado</div><div data-c></div></div><div data-t></div>';
         const meses = [...new Set(f.costos.map((c) => c.mes))].sort();
@@ -443,6 +445,11 @@
           <h3 class="h6">Beneficios</h3><div data-b class="mb-3"></div><h3 class="h6">Lecciones aprendidas</h3><div data-l class="mb-3"></div><h3 class="h6">Evaluación financiera</h3><div data-e></div>`;
         cuerpo.querySelector('[data-acta]')?.addEventListener('click', () => actaCierre(f, recargar));
         await Promise.all([tabla(cuerpo.querySelector('[data-b]'), 'beneficios', { proyectoId: id, editable: ed }), tabla(cuerpo.querySelector('[data-l]'), 'lecciones', { proyectoId: id, editable: ed }), tabla(cuerpo.querySelector('[data-e]'), 'evaluaciones', { proyectoId: id, editable: ed })]);
+      } else if (k === 'ordenes') await ent('ordenes');
+      else if (k === 'documentos') {
+        await window.PMDocs.asegurar();
+        cuerpo.innerHTML = '<div></div>';   // contenedor nuevo: la biblioteca pone sus propios eventos
+        await window.PMDocs.biblioteca(cuerpo.firstElementChild, { me, proyectoId: id });
       } else if (k === 'historial') {
         cuerpo.innerHTML = '<div class="dw-card" data-tl></div>';
         if (V && f.historial.length) V.linea_de_tiempo(cuerpo.querySelector('[data-tl]'), f.historial.map((h) => ({ fecha: new Date(h.ts).toISOString(), titulo: h.texto, detalle: h.autor || '', icono: h.icono })));
@@ -452,6 +459,54 @@
     await recargarTab(tab);
   }
 
-  window.PM = { ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
+  // Orden de ejecución lista para imprimir o guardar como PDF
+  async function imprimirOrden(o) {
+    const L = await lista(), p = L.proyectos.find((x) => x.id === o.proyecto_id) || {};
+    const w = window.open('', '_blank'); if (!w) return toast('Permite las ventanas emergentes para imprimir', false);
+    const fila = (a, b) => `<tr><th style="width:30%">${a}</th><td style="white-space:pre-wrap">${b || '—'}</td></tr>`;
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(o.numero)}</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><style>body{padding:36px;max-width:860px;margin:auto}th{color:#555;font-weight:600}</style></head><body>
+      <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3"><div><div class="small text-secondary">${esc(window.DW?.me?.business?.name || '')} · Oficina de proyectos</div><h1 class="h3 mb-0">Orden de ejecución ${esc(o.numero)}</h1></div><div class="text-end small">${esc(T_ORDEN[o.estado]?.[0] || o.estado)}<br>Prioridad ${esc(o.prioridad)}</div></div>
+      <table class="table table-sm">${fila('Proyecto', `${esc(p.codigo || '')} · ${esc(p.nombre || '')}`)}${fila('Trabajo autorizado', esc(o.titulo))}${fila('Alcance', esc(o.alcance))}${fila('Entregables esperados', esc(o.entregables))}${fila('Responsable', esc(o.responsable))}
+      ${fila('Fechas', `${day(o.fecha_inicio)} → ${day(o.fecha_fin)}`)}${fila('Presupuesto autorizado', money(o.presupuesto))}${fila('Solicitada por', `${esc(o.solicitado_por || '')} ${o.solicitado_en ? `· ${day(o.solicitado_en)}` : ''}`)}${fila('Decisión', o.decision_por ? `${esc(T_ORDEN[o.estado]?.[0] || '')} por ${esc(o.decision_por)} · ${day(o.decision_en)}${o.decision_nota ? `<br>${esc(o.decision_nota)}` : ''}` : 'Pendiente')}</table>
+      <div class="row mt-5 text-center small"><div class="col">______________________<br>Solicita (PM)</div><div class="col">______________________<br>Aprueba (dirección PMO)</div><div class="col">______________________<br>Responsable</div></div>
+      <script>setTimeout(()=>print(),400)<\/script></body></html>`);
+    w.document.close();
+  }
+
+  // ---------- ventana «Progreso del proyecto» (vista rápida, como en la versión original) ----------
+  async function progreso(id, { abrir } = {}) {
+    const { el, m } = modal('<div class="modal-header"><h2 class="modal-title h5" data-t>Progreso del proyecto</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body" data-b><div class="text-body-secondary">Cargando…</div></div><div class="modal-footer" data-pie></div>', { size: 'modal-xl modal-dialog-scrollable' });
+    let f;
+    try { f = await api(`/api/proyectos/${id}/ficha`); } catch (x) { el.querySelector('[data-b]').innerHTML = `<div class="text-danger">${esc(x.message)}</div>`; return; }
+    const p = f.proyecto, i = f.ind || {}, hoy = C.todayCo();
+    const barra = (v, color) => `<div class="progress mt-3" style="height:12px"><div class="progress-bar" style="width:${Math.max(0, Math.min(100, v || 0))}%;background:${color}"></div></div>`;
+    const card = (icono, color, titulo, lineas, v, pie) => `<div class="col-12 col-md-6 col-xl-4"><div class="dw-card h-100 d-flex flex-column"><h3 class="h6 mb-2"><i class="bi ${icono} me-2" style="color:${color}"></i>${titulo}</h3>
+      <ul class="list-unstyled small mb-auto">${lineas.map(([a, b]) => `<li class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-body-secondary">${a}</span><b class="text-end">${b}</b></li>`).join('')}</ul>${barra(v, color)}<div class="small text-body-secondary mt-1">${pie}</div></div></div>`;
+    const ent = f.entregables.filter((e) => e.estado !== 'no_aplica'), apr = ent.filter((e) => e.estado === 'aprobado').length;
+    const porFase = Object.entries(FASES).map(([k, l]) => { const x = ent.filter((e) => e.fase === k); return x.length ? `${l}: ${x.filter((e) => e.estado === 'aprobado').length}/${x.length}` : null; }).filter(Boolean).join(' · ');
+    const vencidas = f.tareas.filter((t) => t.fin && t.fin < hoy && t.estado !== 'hecha').length;
+    const restan = p.fecha_fin ? Math.round((Date.parse(p.fecha_fin) - Date.parse(hoy)) / 86400000) : null;
+    const rAb = f.riesgos.filter((r) => r.estado !== 'cerrado' && r.tipo !== 'oportunidad'), rAltos = rAb.filter((r) => r.probabilidad * r.impacto >= 15);
+    const expo = rAb.reduce((s, r) => s + (r.impacto_costo || 0) * (r.probabilidad / 5), 0);
+    const oport = f.riesgos.filter((r) => r.tipo === 'oportunidad' && r.estado !== 'cerrado');
+    el.querySelector('[data-t]').innerHTML = `${esc(p.codigo)} · ${esc(p.nombre)} ${estado(p.estado)} ${semaforo(i)}`;
+    el.querySelector('[data-b]').innerHTML = `<div class="row g-3">
+      ${card('bi-gear-fill', '#4f46e5', 'Método', [['Entregables aprobados', `${apr} de ${ent.length}`], ['En revisión', ent.filter((e) => e.estado === 'en_revision').length], ['Fase actual', esc(FASES[p.fase] || p.fase)]], i.metodo, porFase || 'Sin entregables')}
+      ${card('bi-cash-coin', '#16a34a', 'Costo', [['Presupuesto (BAC)', money(i.bac)], ['Ejecutado (AC)', money(i.ac)], ['Proyección al final (EAC)', money(i.eac)], ['CPI', ratio(i.cpi)]], i.bac ? (i.ac / i.bac) * 100 : 0, i.bac ? `${Math.round((i.ac / i.bac) * 100)}% ejecutado${i.sobrecosto ? ' · <span class="text-danger">sobrecosto</span>' : ''}` : 'Sin presupuesto por mes')}
+      ${card('bi-clock-fill', '#d97706', 'Tiempo', [['Avance real', pct(i.avance_real)], ['Plan a hoy', pct(i.avance_plan)], ['SPI', ratio(i.spi)], ['Tareas vencidas', vencidas], ['Fin', `${day(p.fecha_fin)}${restan != null ? ` (${restan >= 0 ? `faltan ${restan} días` : `hace ${-restan} días`})` : ''}`]], i.avance_real, `${pct(i.avance_real)} completado`)}
+      ${card('bi-shield-exclamation', '#dc2626', 'Riesgo y ahorro', [['Riesgos abiertos', rAb.length], ['Riesgos altos', rAltos.length], ['Exposición en costo', money(Math.round(expo))], ['Oportunidades', oport.length], ['Cambios por decidir', i.cambios_pendientes || 0]], rAb.length ? (rAltos.length / rAb.length) * 100 : 0, rAltos.length ? `${rAltos.length} riesgo(s) alto(s)` : 'Sin riesgos altos')}
+      ${card('bi-heart-pulse-fill', SEM[i.semaforo || 'gris'][0], 'Salud del proyecto', [['Tiempo', `${p.peso_tiempo ?? 40}%`], ['Costo', `${p.peso_costo ?? 40}%`], ['Método', `${p.peso_metodo ?? 20}%`], ['Estado', SEM[i.semaforo || 'gris'][1]]], i.salud, i.salud != null ? `${i.salud}% de salud ponderada` : 'Sin datos suficientes')}
+      <div class="col-12 col-md-6 col-xl-4"><div class="dw-card h-100"><h3 class="h6 mb-2"><i class="bi bi-people-fill me-2 text-primary"></i>Equipo y gobierno</h3><div class="small">${dlMini([['PM', f.pms.map((x) => esc(x.nombre)).join(', ') || '—'], ['Sponsor', esc(p.sponsor || '—')], ['Inicio', day(p.fecha_inicio)], ['Tareas', `${f.tareas.filter((t) => t.estado === 'hecha').length} de ${f.tareas.length} hechas`]])}</div>
+        <div class="mt-2" data-gm></div></div></div></div>`;
+    if (f.tareas.some((t) => t.inicio && t.fin)) {
+      el.querySelector('[data-b]').insertAdjacentHTML('beforeend', '<h3 class="h6 mt-3">Cronograma</h3><div data-gt></div>');
+      gantt(el.querySelector('[data-gt]'), f.tareas, { editable: false });
+    }
+    el.querySelector('[data-pie]').innerHTML = `<button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button><button type="button" class="btn btn-primary" data-abrir><i class="bi bi-box-arrow-up-right me-1"></i>Abrir ficha</button>`;
+    el.querySelector('[data-abrir]').onclick = () => { m.hide(); if (abrir) abrir(id); else location.href = `/staff/proyectos.html#p=${id}`; };
+  }
+  const dlMini = (pares) => `<ul class="list-unstyled mb-0">${pares.map(([a, b]) => `<li class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-body-secondary">${esc(a)}</span><b class="text-end">${b}</b></li>`).join('')}</ul>`;
+
+  window.PM = { progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
     todo, lista, personas, viz, getP, setP, selector, tabla, accion, gantt, matriz, matrizDe, alertasHtml, sugerenciasHtml, formProyecto, editarPMs, actaCierre, informe, ficha, nombreP };
 })();

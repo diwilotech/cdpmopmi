@@ -1,12 +1,13 @@
 // 4. Control: indicadores (valor ganado, SPI, CPI, salud), riesgos (matriz probabilidad × impacto), control de cambios y auditorías.
 //   CRUD /api/control/riesgos · cambios · auditorias (?f_proyecto_id=)
-//   POST /api/control/cambios/:id/decidir   { decision: aprobado|rechazado|implementado, nota, aplicar } (propietario o admin)
+//   POST /api/control/cambios/:id/decidir   { decision: aprobado|rechazado|implementado, nota, aplicar } (dirección de la PMO)
 //          Al aprobar con «aplicar», el impacto en días y costo se suma a la fecha de fin y al presupuesto del proyecto.
 //   GET  /api/control/tablero?proyecto=      indicadores por proyecto, matriz de riesgos, cambios y auditorías por estado
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, addDays, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { hija, historial, indicadores, alertas, esManager } from '../lib/pmo.js';
+import { hija, indicadores, alertas } from '../lib/pmo.js';
+import { decidir } from '../lib/aprobar.js';
 
 const MOD = 'control';
 const escala = (c, row) => {
@@ -34,31 +35,8 @@ export const ENTITIES = {
 export function routes(r) {
   crud(r, { base: '/api/control', modulo: MOD, entities: ENTITIES });
 
-  r.post('/api/control/cambios/:id/decidir', `tenant:${MOD}`, async (c) => {
-    if (!esManager(c)) throw new HttpError(403, 'Aprobar o rechazar cambios es del propietario o un administrador (comité de cambios)');
-    const k = await one(c.env, 'SELECT * FROM pm_cambios WHERE id = ? AND business_id = ?', Number(c.params.id) || 0, c.businessId);
-    if (!k) throw new HttpError(404, 'Solicitud no encontrada');
-    const b = await readJson(c.req);
-    if (!['aprobado', 'rechazado', 'implementado'].includes(b.decision)) throw new HttpError(400, 'Decisión no válida');
-    if (b.decision === 'implementado' && k.estado !== 'aprobado') throw new HttpError(400, 'Solo se implementa un cambio aprobado');
-    const nota = String(b.nota || '').trim().slice(0, 2000) || null;
-    if (b.decision === 'rechazado' && !nota) throw new HttpError(400, 'Explica por qué se rechaza');
-    const stmts = [c.env.DB.prepare('UPDATE pm_cambios SET estado = ?, decision_por = ?, decision_en = ?, decision_nota = COALESCE(?, decision_nota), updated_at = ? WHERE id = ? AND business_id = ?')
-      .bind(b.decision, c.session.name || c.session.email, today(), nota, Date.now(), k.id, c.businessId)];
-    let aplicado = '';
-    if (b.decision === 'aprobado' && b.aplicar && (k.impacto_dias || k.impacto_costo)) {
-      const p = await one(c.env, 'SELECT fecha_fin, presupuesto FROM pm_proyectos WHERE id = ? AND business_id = ?', k.proyecto_id, c.businessId);
-      const fin = k.impacto_dias && p.fecha_fin ? addDays(p.fecha_fin, k.impacto_dias) : p.fecha_fin;
-      const pres = Math.max(0, (p.presupuesto || 0) + (k.impacto_costo || 0));
-      stmts.push(c.env.DB.prepare('UPDATE pm_proyectos SET fecha_fin = ?, presupuesto = ?, updated_at = ? WHERE id = ? AND business_id = ?').bind(fin, pres, Date.now(), k.proyecto_id, c.businessId));
-      aplicado = ` (se ajustó ${k.impacto_dias ? `la fecha de fin a ${fin}` : ''}${k.impacto_dias && k.impacto_costo ? ' y ' : ''}${k.impacto_costo ? 'el presupuesto' : ''})`;
-    }
-    await c.env.DB.batch(stmts);
-    await historial(c, k.proyecto_id, `Cambio «${k.titulo}»: ${b.decision}${aplicado}`, 'bi-arrow-left-right');
-    await audit(c, `Decidió el cambio «${k.titulo}»: ${b.decision}`, { modulo: MOD });
-    return json({ ok: true });
-  });
-
+  // Aprobar o rechazar: dirección de la PMO (propietario, administrador o rol aprobador). Misma lógica que la Central de aprobaciones.
+  r.post('/api/control/cambios/:id/decidir', `tenant:${MOD}`, async (c) => json(await decidir(c, 'cambio', c.params.id, await readJson(c.req))));
   r.get('/api/control/tablero', `tenant:${MOD}`, async (c) => {
     const pid = Number(c.url.searchParams.get('proyecto')) || null;
     const w = pid ? ' AND proyecto_id = ?' : '', a = pid ? [c.businessId, pid] : [c.businessId];

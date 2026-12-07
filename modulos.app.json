@@ -304,6 +304,104 @@
       }
     },
     {
+      "id": "oficina",
+      "nombre": "Oficina PMO",
+      "icono": "bi-building-check",
+      "menu": {
+        "ruta": "/staff/oficina.html",
+        "orden": 65
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_ordenes",
+        "pm_aprobaciones",
+        "pm_miembros"
+      ],
+      "mcp": {
+        "guia": "Oficina PMO: la Central de aprobaciones reúne todo lo que espera una decisión (proyectos en propuesta, órdenes de ejecución pendientes, solicitudes de cambio, entregables en revisión, documentos en revisión y actas de cierre). Deciden el propietario, los administradores y los roles PMO de dirección (sponsor, comité directivo, director de la PMO, gerente de portafolio y gerente de programa); rechazar exige una nota. Las órdenes de ejecución autorizan iniciar un trabajo: el PM las crea en borrador, las envía (pendiente), la dirección las aprueba o rechaza y luego el PM las pone en ejecución y las completa. Cada persona tiene un rol PMO (sponsor, PM, analista PMO…) y la PMO tiene un tipo (de apoyo, de control o directiva). Pide confirmación antes de decidir o crear.",
+        "ejemplos": [
+          "Pídele: «¿Qué tengo pendiente por aprobar?»",
+          "Pídele: «Crea una orden de ejecución para PRY-002: instalación de servidores, responsable Carlos, del 1 al 15 de marzo, $40.000.000»",
+          "Pídele: «Aprueba la orden OE-0003»"
+        ],
+        "flujos": [
+          {
+            "id": "aprobar",
+            "nombre": "Aprobar lo pendiente",
+            "descripcion": "Revisar la bandeja y decidir cada elemento.",
+            "pasos": [
+              "oficina.pendientes",
+              "oficina.decidir"
+            ]
+          },
+          {
+            "id": "orden",
+            "nombre": "Orden de ejecución",
+            "descripcion": "Crear la orden y enviarla a aprobación.",
+            "pasos": [
+              "oficina.crear_orden",
+              "oficina.solicitar_orden"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Qué está pendiente de aprobación?",
+          "¿Qué órdenes de ejecución están en curso?",
+          "¿Quiénes pueden aprobar en la PMO?"
+        ]
+      }
+    },
+    {
+      "id": "documentos",
+      "nombre": "Documentación",
+      "icono": "bi-journal-richtext",
+      "menu": {
+        "ruta": "/staff/documentos.html",
+        "orden": 70
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [],
+      "tipo": "propio",
+      "tablas": [
+        "pm_documentos"
+      ],
+      "mcp": {
+        "guia": "Documentación: biblioteca de documentos tipo Notas organizada en carpetas (Oficina PMO, 1. Inicio, 2. Planificación, 3. Ejecución, 4. Monitoreo y control, 5. Cierre y las que cree el negocio). Hay documentos de la PMO, documentos de cada proyecto y plantillas PMI (acta de constitución, plan de gestión, registro de interesados, solicitud de cambio, acta de cierre…). «Aplicar documentación PMI» copia las plantillas de fase al proyecto como borradores. Un documento se envía a revisión y se aprueba en la Central de aprobaciones. Pide confirmación antes de escribir.",
+        "ejemplos": [
+          "Pídele: «Carga la biblioteca PMI»",
+          "Pídele: «Aplica la documentación PMI al proyecto PRY-003»",
+          "Pídele: «¿Qué roles existen en la Oficina PMO?»"
+        ],
+        "flujos": [
+          {
+            "id": "aplicar",
+            "nombre": "Documentar un proyecto",
+            "descripcion": "Copiar las plantillas PMI al proyecto.",
+            "pasos": [
+              "documentos.aplicar_plantillas"
+            ]
+          }
+        ],
+        "preguntas": [
+          "¿Qué documentos tiene el proyecto?",
+          "¿Qué documentos están en revisión?",
+          "¿Qué dice el plan de comunicaciones?"
+        ]
+      }
+    },
+    {
       "id": "pmo",
       "nombre": "Configuración PMO",
       "icono": "bi-sliders",

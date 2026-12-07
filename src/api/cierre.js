@@ -6,7 +6,7 @@
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { hija, historial, exigirEditar, finanzas, parse, FASES, esManager } from '../lib/pmo.js';
+import { hija, historial, exigirEditar, finanzas, parse, FASES, puedeAprobar, anotarDecision } from '../lib/pmo.js';
 
 const MOD = 'cierre';
 
@@ -46,11 +46,13 @@ export function routes(r) {
     if (!resultado) throw new HttpError(400, 'Escribe el resultado del proyecto');
     const n = (v) => (v === '' || v == null ? null : Math.max(0, Math.min(100, Math.round(Number(v)) || 0)));
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.cierre_fecha || '') ? b.cierre_fecha : today();
-    // El PM documenta el cierre; el estado «cerrado» lo pone el propietario o un administrador (si no, queda en fase de cierre)
-    const estado = esManager(c) && b.cerrar !== false ? 'cerrado' : full.estado;
+    // El PM documenta el cierre; el estado «cerrado» lo pone la dirección de la PMO (si no, queda en la Central de aprobaciones)
+    const aprueba = await puedeAprobar(c) && b.cerrar !== false;
+    const estado = aprueba ? 'cerrado' : full.estado;
     await c.env.DB.prepare(`UPDATE pm_proyectos SET cierre_fecha = ?, cierre_resultado = ?, cierre_cumplimiento = ?, cierre_satisfaccion = ?, cierre_aceptado_por = ?, fase = 'cierre', estado = ?, updated_at = ? WHERE id = ? AND business_id = ?`)
       .bind(fecha, resultado, n(b.cierre_cumplimiento), n(b.cierre_satisfaccion), String(b.cierre_aceptado_por || '').slice(0, 200) || null, estado, Date.now(), p.id, c.businessId).run();
-    await historial(c, p.id, estado === 'cerrado' ? 'Cerró el proyecto con su acta de resultados' : 'Registró el acta de cierre (falta que un administrador lo cierre)', 'bi-flag-fill');
+    await historial(c, p.id, estado === 'cerrado' ? 'Cerró el proyecto con su acta de resultados' : 'Registró el acta de cierre (queda en la Central de aprobaciones)', 'bi-flag-fill');
+    if (aprueba) await anotarDecision(c, { tipo: 'cierre', ref_id: p.id, proyecto_id: p.id, titulo: p.nombre, decision: 'aprobado' });
     await audit(c, `Acta de cierre de «${p.nombre}»`, { modulo: MOD });
     return json({ ok: true, estado });
   });

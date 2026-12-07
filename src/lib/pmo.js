@@ -33,6 +33,34 @@ export async function editables(c) {
   return new Set((await all(c.env, 'SELECT proyecto_id FROM pm_proyecto_pms WHERE business_id = ? AND user_id = ?', c.businessId, c.session?.user_id)).map((r) => r.proyecto_id));
 }
 
+// ---------- roles de la Oficina PMO ----------
+// Además del acceso (propietario / administrador / personal), cada persona tiene un rol PMO. Los roles de gobierno
+// (aprueban en la central) deciden proyectos, órdenes de ejecución, cambios, entregables, documentos y cierres.
+export const ROLES_PMO = {
+  sponsor: 'Patrocinador (sponsor)', comite: 'Comité directivo', director_pmo: 'Director de la PMO', gerente_portafolio: 'Gerente de portafolio',
+  gerente_programa: 'Gerente de programa', pm: 'Gerente de proyecto (PM)', coordinador: 'Coordinador de proyecto', analista_pmo: 'Analista PMO',
+  administrador_pmo: 'Administrador PMO', planificador: 'Planificador (scheduler)', calidad: 'Responsable de calidad', duenio_producto: 'Dueño de producto',
+  scrum_master: 'Scrum master / facilitador', miembro_equipo: 'Miembro del equipo', interesado: 'Interesado (stakeholder)',
+};
+export const APROBADORES = ['sponsor', 'comite', 'director_pmo', 'gerente_portafolio', 'gerente_programa'];
+export async function rolPmo(c) {
+  if (!c.session?.user_id) return null;
+  if (c._rolPmo !== undefined) return c._rolPmo;
+  return (c._rolPmo = (await one(c.env, 'SELECT rol FROM pm_miembros WHERE business_id = ? AND user_id = ?', c.businessId, c.session.user_id))?.rol || null);
+}
+export async function puedeAprobar(c) { return esManager(c) || APROBADORES.includes(await rolPmo(c)); }
+export async function exigirAprobar(c, que = 'esto') {
+  if (!(await puedeAprobar(c))) throw new HttpError(403, `Aprobar ${que} es de la dirección de la PMO: propietario, administrador, sponsor, comité, director de la PMO o gerente de portafolio/programa`);
+}
+// Deja la decisión en la bitácora de la central de aprobaciones
+export async function anotarDecision(c, { tipo, ref_id, proyecto_id = null, titulo, decision, nota = null }) {
+  try {
+    await c.env.DB.prepare('INSERT INTO pm_aprobaciones (business_id, tipo, ref_id, proyecto_id, titulo, decision, nota, user_id, autor, rol, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(c.businessId, tipo, ref_id, proyecto_id, String(titulo || '').slice(0, 200), decision, nota, c.session?.user_id || null, c.session?.name || c.session?.email || (c.origin === 'mcp' ? 'IA' : null),
+        esManager(c) ? c.role : await rolPmo(c), Date.now()).run();
+  } catch (e) { console.error('aprobaciones', e.message); }
+}
+
 // ---------- historial (línea de tiempo de la ficha 360) ----------
 export async function historial(c, proyectoId, texto, icono = 'bi-dot') {
   try {

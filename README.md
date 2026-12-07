@@ -14,12 +14,17 @@ App de Diwilo para oficinas de proyectos (PMO) con buenas prácticas PMI. Domini
 | 4. Control | `control` | Valor ganado (SPI, CPI, EAC), salud y semáforo, riesgos 5×5, cambios, auditorías. |
 | 5. Cierre y mejora | `cierre` | Acta de cierre, lecciones aprendidas, beneficios, VPN/TIR/payback. |
 | Proyectos | `proyectos` | Portafolio, ficha 360, varios PM por proyecto, CSV e informe imprimible. |
+| Oficina PMO | `oficina` | Central de aprobaciones (proyectos, órdenes, cambios, entregables, documentos, cierres), órdenes de ejecución OE-0001 con umbral de autoaprobación, personas y roles PMO (sponsor, comité, director PMO, gerentes de portafolio/programa, PM, analista…), tipo de PMO, bitácora de decisiones. |
+| Documentación | `documentos` | Documentos tipo notas (bloques, como Material de Academia) por carpetas; apartado Oficina PMO (tipos, roles, certificaciones, RACI, gobierno, metodología) y 17 plantillas PMI por fase; revisión → aprobación en la central y versiones. Archivos en R2 (`<negocio>/docs/`). |
 | Configuración | `pmo` | Metodología (entregables por fase), criterios, plataformas, áreas, tipos de inversión, categorías de riesgo. |
+
+Cronograma: Gantt propio (`public/js/pages/gantt.js`) que se arrastra, se estira, cambia avance y une dependencias. «Proyecto de ejemplo» (`POST /api/pmo/ejemplo`, botón en Proyectos) crea PRY-EJ completo con documentos diligenciados.
 
 Inicio: «Dashboard general de la PMO» (estado de proyectos, presupuesto, avance, desempeño, alertas). Centrales: marca, ai, dashboard.
 
 ## Permisos
 - Propietario y administradores: todo (aprobar, cancelar, decidir cambios, configurar).
+- Roles PMO aprobadores (sponsor, comité, director PMO, gerente de portafolio o programa) deciden en la Central de aprobaciones; queda en `pm_aprobaciones`.
 - Equipo (staff): edita los proyectos donde es PM; un proyecto puede tener varios PM y un PM puede sumar a otro.
 
 ## Pendientes

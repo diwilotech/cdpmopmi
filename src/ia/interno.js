@@ -11,6 +11,8 @@ import * as ejecucionApi from '../api/ejecucion.js';
 import * as controlApi from '../api/control.js';
 import * as cierreApi from '../api/cierre.js';
 import * as pmoApi from '../api/pmo.js';
+import * as oficinaApi from '../api/oficina.js';
+import * as documentosApi from '../api/documentos.js';
 import * as teamApi from '../api/team.js';
 import * as settingsApi from '../api/settings.js';
 
@@ -18,7 +20,7 @@ let router;
 const rutas = () => {
   if (!router) {
     router = new Router();
-    for (const m of [proyectosApi, estrategiaApi, planificacionApi, ejecucionApi, controlApi, cierreApi, pmoApi, teamApi, settingsApi]) m.routes?.(router);
+    for (const m of [proyectosApi, estrategiaApi, planificacionApi, ejecucionApi, controlApi, cierreApi, oficinaApi, documentosApi, pmoApi, teamApi, settingsApi]) m.routes?.(router);
   }
   return router;
 };

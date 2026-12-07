@@ -28,12 +28,12 @@ DW.ready.then(async (me) => {
     if (modo === 'tiempo') {
       const tareas = (await api(`/api/planificacion/tareas${pid ? `?f_proyecto_id=${pid}` : ''}`)).rows;
       const n = (e) => t.tareas.find((x) => x.estado === e)?.n || 0;
-      cuerpo.innerHTML = `<div data-k></div>${pid ? '<div class="dv-p mb-3"><h3>Cronograma</h3><div class="sub">Toca una barra para editar la tarea</div><div data-g></div></div>' : ''}<div data-t></div>`;
+      cuerpo.innerHTML = `<div data-k></div>${pid ? '<div class="dv-p mb-3"><h3>Cronograma</h3><div class="sub">Arrastra las barras para mover fechas, estira sus bordes para cambiar la duración y une tareas con el punto ●</div><div data-g></div></div>' : ''}<div data-t></div>`;
       V.kpis(cuerpo.querySelector('[data-k]'), [{ titulo: 'Tareas', valor: String(tareas.length), detalle: `${n('hecha')} hechas · ${n('en_curso')} en curso`, icono: 'bi-list-check' },
         { titulo: 'Vencidas', valor: String(tareas.filter((x) => x.fin && x.fin < C.todayCo() && x.estado !== 'hecha').length), icono: 'bi-calendar-x', tono: 'mal' },
         { titulo: 'Hitos', valor: String(tareas.filter((x) => x.hito).length), detalle: `${tareas.filter((x) => x.hito && x.estado === 'hecha').length} cumplidos`, icono: 'bi-diamond' }]);
       const tb = await PM.tabla(cuerpo.querySelector('[data-t]'), 'tareas', { ...opt, extra: { tareas } });
-      if (pid) PM.gantt(cuerpo.querySelector('[data-g]'), tareas, { onOpen: (x) => opt.editable && tb.edit(x) });
+      if (pid) PM.gantt(cuerpo.querySelector('[data-g]'), tareas, { editable: !!opt.editable && !me.business.readOnly, onOpen: (x) => opt.editable && tb.edit(x), onChanged: () => tb.load() });
     } else if (modo === 'costos') {
       cuerpo.innerHTML = `<div data-k></div><div class="dv-g"><div class="dv-p"><h3>Curva S</h3><div class="sub">Presupuesto vs. ejecutado acumulado por mes</div><div data-c></div></div>
         <div class="dv-p"><h3>Por mes</h3><div class="sub">Presupuesto y ejecutado</div><div data-b></div></div></div><div data-t></div>`;

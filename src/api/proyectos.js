@@ -9,7 +9,7 @@
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { ESTADOS, FASES, ACTIVOS, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo } from '../lib/pmo.js';
+import { ESTADOS, FASES, ACTIVOS, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo, exigirAprobar, anotarDecision, puedeAprobar } from '../lib/pmo.js';
 
 const MOD = 'proyectos';
 const CODIGO = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
@@ -90,18 +90,24 @@ export const ENTITIES = {
     },
     async beforeUpdate(c, row, before) {
       await exigirEditar(c, before.id);
-      // Solo el propietario o un administrador aprueban, cancelan o cierran un proyecto
-      if (row.estado && row.estado !== before.estado && ['aprobado', 'cancelado'].includes(row.estado) && !esManager(c)) throw new HttpError(403, 'Aprobar o cancelar un proyecto es del propietario o un administrador');
+      // Aprobar o cancelar un proyecto es de la dirección de la PMO (propietario, administrador o rol aprobador)
+      if (row.estado && row.estado !== before.estado && ['aprobado', 'cancelado'].includes(row.estado)) await exigirAprobar(c, 'o cancelar proyectos');
       await validar(c, row, before);
     },
     async afterUpdate(c, id, row, before) {
-      if (row.estado && row.estado !== before.estado) await historial(c, id, `Cambió el estado a ${row.estado.replace(/_/g, ' ')}`, 'bi-signpost');
+      if (row.estado && row.estado !== before.estado) {
+        await historial(c, id, `Cambió el estado a ${row.estado.replace(/_/g, ' ')}`, 'bi-signpost');
+        if (before.estado === 'propuesta' && ['aprobado', 'cancelado'].includes(row.estado)) await anotarDecision(c, { tipo: 'proyecto', ref_id: id, proyecto_id: id, titulo: `${before.codigo} · ${before.nombre}`, decision: row.estado === 'aprobado' ? 'aprobado' : 'rechazado' });
+      }
       else if (row.fase && row.fase !== before.fase) await historial(c, id, `Pasó a la fase de ${row.fase}`, 'bi-signpost-split');
       else await historial(c, id, 'Actualizó la ficha del proyecto', 'bi-pencil');
     },
     async beforeDelete(c, before) {
-      const hijos = ['pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms'];
+      const hijos = ['pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos'];
       const keys = await all(c.env, 'SELECT archivo_key FROM pm_entregables WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id);
+      // Archivos de los documentos del proyecto que no usa otro documento
+      for (const d of await all(c.env, 'SELECT id, bloques FROM pm_documentos WHERE business_id = ? AND proyecto_id = ?', c.businessId, before.id))
+        for (const b of parse(d.bloques, [])) if (b.tipo === 'archivo' && b.key?.startsWith(`${c.businessId}/docs/`) && !(await one(c.env, 'SELECT 1 FROM pm_documentos WHERE business_id = ? AND (proyecto_id IS NULL OR proyecto_id <> ?) AND bloques LIKE ?', c.businessId, before.id, `%${b.key}%`))) keys.push({ archivo_key: b.key });
       await c.env.DB.batch(hijos.map((t) => c.env.DB.prepare(`DELETE FROM ${t} WHERE business_id = ? AND proyecto_id = ?`).bind(c.businessId, before.id)));
       if (c.env.FILES) for (const k of keys) await c.env.FILES.delete(k.archivo_key).catch(() => {});
     },
@@ -191,7 +197,7 @@ export function routes(r) {
     await asegurarCatalogo(c.env, c.businessId);
     const ed = await editables(c);
     const rows = await all(c.env, "SELECT id, codigo, nombre, estado, fase, fecha_inicio, fecha_fin FROM pm_proyectos WHERE business_id = ? ORDER BY CASE WHEN estado IN ('cerrado','cancelado') THEN 1 ELSE 0 END, codigo", c.businessId);
-    return json({ proyectos: rows.map((p) => ({ ...p, editable: !ed || ed.has(p.id) })), puede_crear: !c.readOnly, es_manager: esManager(c) });
+    return json({ proyectos: rows.map((p) => ({ ...p, editable: !ed || ed.has(p.id) })), puede_crear: !c.readOnly, es_manager: esManager(c), puede_aprobar: await puedeAprobar(c) });
   });
   r.get('/api/proyectos/personas', 'tenant', async (c) => json({ personas: await miembros(c) }));
   r.get('/api/proyectos/tablero', `tenant:${MOD}`, async (c) => json(await tablero(c)));

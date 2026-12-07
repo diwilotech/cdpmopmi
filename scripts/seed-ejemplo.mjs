@@ -1,8 +1,8 @@
 // Llena la base LOCAL con una PMO de ejemplo: objetivos, portafolio, proyectos con cronograma, costos, equipo, entregables,
-// riesgos, cambios, auditorías, lecciones, beneficios y evaluación financiera.
+// riesgos, cambios, auditorías, lecciones, beneficios y evaluación financiera; Oficina PMO (roles, órdenes, central) y Documentación PMI.
 // Uso: npm run db:migrate:local && node scripts/seed-ejemplo.mjs   (deja la app en http://localhost:8799 hasta Ctrl+C)
 // Entra con el correo y la clave que imprime al final (o con la cookie de sesión). Nunca toca la base remota.
-import { startApp, newBusiness, APP, TS_TOKEN } from './test-helpers.mjs';
+import { startApp, newBusiness, newMember, APP, TS_TOKEN } from './test-helpers.mjs';
 
 await startApp();
 const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
@@ -77,6 +77,19 @@ await api('/api/cierre/beneficios', 'POST', { proyecto_id: p1.id, nombre: 'Cierr
 await api('/api/cierre/lecciones', 'POST', { proyecto_id: p6.id, situacion: 'La migración por grupos evitó caídas', tipo: 'acierto', categoria: 'Planificación', recomendacion: 'Migrar por oleadas pequeñas' });
 await api('/api/cierre/lecciones', 'POST', { proyecto_id: p6.id, situacion: 'Los usuarios no sabían configurar el celular', tipo: 'mejora', categoria: 'Gestión del cambio', recomendacion: 'Guía visual y mesa de ayuda la primera semana' });
 await api(`/api/cierre/cerrar/${p6.id}`, 'POST', { cierre_resultado: 'Se migraron 320 buzones sin pérdida de información.', cierre_cumplimiento: 95, cierre_satisfaccion: 88, cierre_aceptado_por: 'Gerencia general' });
+
+// Oficina PMO: tipo, roles, biblioteca PMI aplicada a todos, proyecto de ejemplo y pendientes en la central
+await api('/api/oficina/config', 'PUT', { tipo: 'control', alcance: 'empresarial', responsable: 'Dirección de la PMO', umbral_orden: 10000000, mision: 'Asegurar que los proyectos entreguen valor con un método común, control del portafolio y decisiones a tiempo.' });
+for (const [rol, cargo] of [['sponsor', 'Vicepresidente comercial'], ['director_pmo', 'Director de la PMO'], ['analista_pmo', 'Analista PMO']]) {
+  const m = await newMember(A.id, 'staff');
+  const uid = (await m.app('/api/me')).data.user.id;
+  await api(`/api/oficina/personas/${uid}`, 'PUT', { rol, cargo, certificaciones: rol === 'director_pmo' ? ['PMP', 'PfMP'] : rol === 'analista_pmo' ? ['CAPM'] : [] });
+}
+await api('/api/documentos/plantillas', 'POST');
+await api('/api/documentos/aplicar-todos', 'POST');
+await api('/api/pmo/ejemplo', 'POST');
+const o = await api('/api/oficina/ordenes', 'POST', { proyecto_id: p1.id, titulo: 'Contratar capacitación en el ERP', alcance: '4 talleres para el área contable', responsable: 'Talento humano', fecha_inicio: dia(5), presupuesto: 18000000, prioridad: 'alta' });
+await api(`/api/oficina/ordenes/${o.id}/solicitar`, 'POST');
 
 const login = await A.app('/api/auth/login', { method: 'POST', body: { email: A.mail, password: 'clave-segura-1', turnstile: TS_TOKEN } });
 const cookie = (login.headers.get('set-cookie') || '').split(';')[0];

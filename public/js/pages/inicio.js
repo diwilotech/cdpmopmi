@@ -13,13 +13,16 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
       ['planificacion', '2. Planificación', 'Alcance · Tiempo · Costos · Recursos', 'bi-calendar-range'], ['ejecucion', '3. Ejecución', 'Tareas · Equipos · Entregables · Calidad', 'bi-play-circle'],
       ['control', '4. Control', 'Indicadores · Riesgos · Cambios · Auditorías', 'bi-speedometer2'], ['cierre', '5. Cierre y mejora', 'Resultados · Lecciones aprendidas · Beneficios', 'bi-flag']];
     const activos = new Set(me.modules.map((m) => m.id));
-    host.innerHTML = `<style>.pm-bl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:16px}
+    host.innerHTML = `<style>.pm-bl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:10px}@media(max-width:1100px){.pm-bl{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.pm-bl{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.pm-bl{grid-template-columns:1fr}}.pm-bl2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:16px}.pm-bl2 a{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dw-p) 40%,transparent);background:color-mix(in srgb,var(--dw-p) 8%,var(--bs-body-bg));color:inherit;text-decoration:none}.pm-bl2 a:hover{border-color:var(--dw-p)}.pm-bl2 i{font-size:1.4rem;color:var(--dw-p)}.pm-bl2 .n{margin-left:auto;font-weight:700;font-size:1.1rem}
       .pm-bl a{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:14px;border:1px solid var(--bs-border-color);color:inherit;text-decoration:none;background:var(--bs-body-bg);transition:transform .12s,border-color .12s}
-      .pm-bl a:hover{transform:translateY(-2px);border-color:var(--dw-p)}.pm-bl a.top{grid-column:1/-1;background:color-mix(in srgb,var(--dw-p) 10%,var(--bs-body-bg));border-color:color-mix(in srgb,var(--dw-p) 45%,transparent)}
+      .pm-bl a:hover{transform:translateY(-2px);border-color:var(--dw-p)}
       .pm-bl i{font-size:1.3rem;color:var(--dw-p)}.pm-bl b{display:block}.pm-bl small{color:var(--bs-secondary-color)}</style>
-      <div class="pm-bl">${BLOQUES.filter(([id]) => activos.has(id)).map(([id, t, s, ic], i) => `<a class="${i === 0 ? 'top' : ''}" href="/staff/${id}.html"><i class="bi ${ic}"></i><span><b>${t}</b><small>${s}</small></span></a>`).join('')}</div>
+      <div class="pm-bl">${BLOQUES.filter(([id]) => activos.has(id)).map(([id, t, s, ic]) => `<a href="/staff/${id}.html"><i class="bi ${ic}"></i><span><b>${t}</b><small>${s}</small></span></a>`).join('')}</div>
+      <div class="pm-bl2">${activos.has('oficina') ? '<a href="/staff/oficina.html"><i class="bi bi-building-check"></i><span><b>Oficina PMO · Central de aprobaciones</b><small class="d-block text-body-secondary">Órdenes de ejecución, aprobaciones, roles y tipo de PMO</small></span><span class="n" data-pend></span></a>' : ''}
+        ${activos.has('documentos') ? '<a href="/staff/documentos.html"><i class="bi bi-journal-richtext"></i><span><b>Documentación</b><small class="d-block text-body-secondary">Oficina PMO, plantillas PMI y documentos de cada proyecto</small></span></a>' : ''}</div>
       <div data-cuerpo></div>`;
     const cuerpo = host.querySelector('[data-cuerpo]');
+    if (activos.has('oficina')) api('/api/oficina/pendientes').then((d) => { const n = d.items.length, e = host.querySelector('[data-pend]'); if (e) e.innerHTML = n ? `<span class="badge rounded-pill text-bg-${d.puede_aprobar ? 'danger' : 'secondary'}" title="${d.puede_aprobar ? 'Pendientes de tu aprobación' : 'Pendientes de aprobación'}">${n}</span>` : '<i class="bi bi-check2-circle text-success fs-5"></i>'; }).catch(() => {});
     V?.esqueleto(cuerpo, 3);
     let t;
     try { t = await api('/api/proyectos/tablero'); } catch (x) { cuerpo.innerHTML = `<p class="text-danger small">${esc(x.message)}</p>`; return; }

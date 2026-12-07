@@ -9,6 +9,12 @@ DW.ready.then(async (me) => {
   let modo = 'tablero';
 
   acc.innerHTML = `<button class="btn btn-outline-secondary btn-sm" data-csv><i class="bi bi-filetype-csv me-1"></i>CSV</button>${RO ? '' : '<button class="btn btn-primary btn-sm" data-nuevo><i class="bi bi-plus-lg me-1"></i>Nuevo proyecto</button>'}`;
+  if (!RO && ['owner', 'admin'].includes(me.role)) acc.insertAdjacentHTML('afterbegin', '<button class="btn btn-outline-primary btn-sm" data-ejemplo title="Crea un proyecto PMI completo de ejemplo: cronograma, costos, riesgos, órdenes y documentos diligenciados"><i class="bi bi-stars me-1"></i>Proyecto de ejemplo</button>');
+  acc.querySelector('[data-ejemplo]')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Creando…';
+    try { const r = await api('/api/pmo/ejemplo', { method: 'POST' }); toast(r.existia ? 'El proyecto de ejemplo ya existe' : 'Proyecto de ejemplo creado'); abrir(r.id); }
+    catch (x) { toast(x.message, false); } finally { b.disabled = false; b.innerHTML = '<i class="bi bi-stars me-1"></i>Proyecto de ejemplo'; }
+  });
   acc.querySelector('[data-csv]').onclick = () => C.download('/api/proyectos/csv', 'portafolio.csv').catch((x) => toast(x.message, false));
   acc.querySelector('[data-nuevo]')?.addEventListener('click', async () => { const id = await PM.formProyecto(null); if (id) abrir(id); });
 
@@ -42,7 +48,7 @@ DW.ready.then(async (me) => {
       <div class="dv-g"><div class="dv-p"><h3>Curva S del portafolio</h3><div class="sub">Presupuesto vs. ejecutado acumulado</div><div data-curva></div></div>
         <div class="dv-p"><h3>Lo que necesita atención</h3><div class="sub">${t.alertas.length} alerta(s)</div><div data-al></div></div></div>
       <div class="dv-g"><div class="dv-p"><h3>Presupuesto por plataforma</h3><div class="sub">Proyectos activos</div><div data-plat></div></div>
-        <div class="dv-p"><h3>Peor salud primero</h3><div class="sub">Toca uno para abrir su ficha</div><div data-rk></div></div></div>`;
+        <div class="dv-p"><h3>Peor salud primero</h3><div class="sub">Toca uno para ver su progreso</div><div data-rk></div></div></div>`;
     V.kpis(view.querySelector('[data-k]'), [
       { titulo: 'Proyectos activos', valor: String(k.activos), detalle: `${k.propuestas} propuestas · ${k.cerrados} cerrados`, icono: 'bi-kanban' },
       { titulo: 'Presupuesto activo', valor: PM.money(k.presupuesto), detalle: `Ejecutado ${PM.money(k.ejecutado)}`, icono: 'bi-cash-stack', tono: k.ejecutado > k.presupuesto ? 'mal' : undefined },
@@ -58,7 +64,7 @@ DW.ready.then(async (me) => {
     const act = t.proyectos.filter((p) => p.salud != null).sort((a, b) => a.salud - b.salud).slice(0, 8);
     const rk = view.querySelector('[data-rk]');
     rk.innerHTML = act.length ? act.map((p) => `<button class="pm-al w-100 text-start bg-transparent" data-p="${p.id}">${PM.semaforo(p)}<span><b>${esc(p.codigo)}</b> ${esc(p.nombre)}<span class="small text-body-secondary d-block">Avance ${PM.pct(p.avance_real)} (plan ${PM.pct(p.avance_plan)}) · ejecutado ${PM.money(p.ac)} de ${PM.money(p.bac)}</span></span></button>`).join('') : '<p class="small text-body-secondary">Sin proyectos activos.</p>';
-    rk.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) abrir(Number(b.dataset.p)); };
+    rk.onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) PM.progreso(Number(b.dataset.p), { abrir }); };
   }
 
   function kanban(t) {
@@ -67,7 +73,7 @@ DW.ready.then(async (me) => {
       columnas: Object.entries(PM.ESTADOS).map(([e, [l]]) => ({ id: e, titulo: l, items: t.proyectos.filter((p) => p.estado === e).map((p) => ({ id: String(p.id), titulo: `${p.codigo} · ${p.nombre}`, detalle: `${p.pms.join(', ') || 'Sin PM'}${p.fecha_fin ? ` · fin ${C.day(p.fecha_fin)}` : ''}`, valor: p.bac, etiqueta: p.salud != null ? `Salud ${p.salud}%` : undefined })) })),
       fmt: PM.money,
       mover: RO ? undefined : async (id, desde, hasta) => { try { await api(`/api/proyectos/proyectos/${id}`, { method: 'PATCH', body: { estado: hasta } }); toast('Estado actualizado'); } catch (x) { toast(x.message, false); } pintar(); },
-      abrir: (id) => abrir(Number(id)) });
+      abrir: (id) => PM.progreso(Number(id), { abrir }) });
   }
 
   async function listaP() {
@@ -78,6 +84,8 @@ DW.ready.then(async (me) => {
         { label: 'Estado', html: (r) => `${PM.estado(r.estado)}<div class="small text-body-secondary">${esc(PM.FASES[r.fase])}</div>` }, { label: 'Salud', html: (r) => PM.semaforo(r.ind) },
         { label: 'Avance', html: (r) => C.meter(r.ind?.avance_real || 0, 100) }, { label: 'Ejecutado', html: (r) => `<span class="small">${PM.money(r.ind?.ac)} / ${PM.money(r.ind?.bac)}</span>` },
         { label: 'Fin', html: (r) => C.day(r.fecha_fin) }, { label: 'Prioridad', html: (r) => (r.prioridad != null ? String(r.prioridad).replace('.', ',') : '—') }],
+      rowActions: () => '<button class="btn btn-sm btn-outline-secondary" data-act="progreso" title="Progreso del proyecto" aria-label="Progreso del proyecto"><i class="bi bi-eye"></i></button>',
+      onAction: (a, r) => { if (a === 'progreso') PM.progreso(r.id, { abrir }); },
       onOpen: (r) => abrir(r.id) });
     await tb.load();
   }
