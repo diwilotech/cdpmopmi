@@ -18,7 +18,7 @@ App de Diwilo para oficinas de proyectos (PMO) con buenas prácticas PMI. Domini
 | Documentación | `documentos` | Documentos tipo notas (bloques, como Material de Academia) por carpetas; apartado Oficina PMO (tipos, roles, certificaciones, RACI, gobierno, metodología) y 17 plantillas PMI por fase; revisión → aprobación en la central y versiones. Archivos en R2 (`<negocio>/docs/`). |
 | Configuración | `pmo` | Metodología (entregables por fase), criterios, plataformas, áreas, tipos de inversión, categorías de riesgo. |
 
-Cronograma: Gantt propio (`public/js/pages/gantt.js`) que se arrastra, se estira, cambia avance y une dependencias. «Proyecto de ejemplo» (`POST /api/pmo/ejemplo`, botón en Proyectos) crea PRY-EJ completo con documentos diligenciados.
+Cronograma: Gantt propio (`public/js/pages/gantt.js`) que se arrastra, se estira, cambia avance y une dependencias. Datos de prueba solo en local: `node scripts/seed-ejemplo.mjs` (incluye PRY-EJ con documentos diligenciados).
 
 Inicio: «Dashboard general de la PMO» (estado de proyectos, presupuesto, avance, desempeño, alertas). Centrales: marca, ai, dashboard.
 

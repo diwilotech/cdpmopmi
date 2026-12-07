@@ -1,16 +1,7 @@
-// Proyecto de ejemplo PMI: un proyecto completo y coherente para ver la metodología funcionando de punta a punta
-// (cronograma con dependencias, costos, equipo, entregables, riesgos, cambios, auditoría, órdenes de ejecución en varios estados,
-// documentos PMI ya diligenciados, lecciones, beneficios y evaluación financiera). Usa las MISMAS rutas de la API (interno.js),
-// así respeta validaciones, permisos e historial. Solo propietario o administrador.
-//   POST /api/pmo/ejemplo     crea el proyecto PRY-EJ (si ya existe, devuelve el que hay)
-//   POST /api/pmo/demo        { paso: 'base' | 'proyecto' (n, ctx) | 'cierre' (ids) } PMO de demostración completa, por pasos cortos
-//                             (el navegador los llama en orden: base → proyecto 0..5 → ejemplo → aplicar-todos → cierre). Solo en un negocio sin proyectos propios.
-import { json, readJson, HttpError } from '../lib/http.js';
-import { one, all, today, addDays } from '../lib/crud.js';
-import { audit } from '../lib/audit.js';
-import { llamar } from '../ia/interno.js';
-import { aBloques } from '../lib/documentos-pmi.js';
-import { demoBase, demoProyecto, demoCierre, PROYECTOS_DEMO } from '../lib/demo-datos.js';
+// Proyecto de ejemplo PMI (PRY-EJ, «Implementación de CRM comercial») para el seed local: cronograma con dependencias, costos, equipo,
+// entregables, riesgos, cambios, auditoría, órdenes en varios estados y documentos PMI diligenciados. Solo para datos de prueba.
+const addDays = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+import { aBloques } from '../src/lib/documentos-pmi.js';
 
 const CODIGO = 'PRY-EJ';
 
@@ -109,42 +100,9 @@ Tiempo **amarillo** · Costo **verde** · Alcance **verde** · Calidad **verde**
 - Validar los casos de notas crédito — Gerencia financiera — próxima semana.`,
 };
 
-export function routes(r) {
-  r.post('/api/pmo/demo', 'manager:proyectos', async (c) => {
-    const b = await readJson(c.req);
-    const api = (ruta, metodo = 'GET', body) => llamar(c, metodo, ruta, body === undefined ? {} : { body });
-    const codigos = PROYECTOS_DEMO.map((x) => x.codigo);
-    if (b.paso === 'base') {
-      const otros = await one(c.env, `SELECT COUNT(*) n FROM pm_proyectos WHERE business_id = ? AND codigo NOT IN ('${CODIGO}', ${codigos.map(() => '?').join(',')})`, c.businessId, ...codigos);
-      if (otros.n) throw new HttpError(409, 'La demo se carga solo en un negocio sin proyectos propios');
-      if (await one(c.env, 'SELECT 1 FROM pm_proyectos WHERE business_id = ? AND codigo = ?', c.businessId, codigos[0])) {
-        const ctx = await one(c.env, "SELECT (SELECT id FROM pm_objetivos WHERE business_id = ?1 ORDER BY id LIMIT 1) ob1, (SELECT id FROM pm_objetivos WHERE business_id = ?1 ORDER BY id LIMIT 1 OFFSET 1) ob2, (SELECT id FROM pm_portafolios WHERE business_id = ?1 AND tipo = 'portafolio' ORDER BY id LIMIT 1) pf, (SELECT id FROM pm_portafolios WHERE business_id = ?1 AND tipo = 'programa' ORDER BY id LIMIT 1) pg", c.businessId);
-        return json({ ctx, total: PROYECTOS_DEMO.length, existia: true });
-      }
-      return json({ ctx: await demoBase(api), total: PROYECTOS_DEMO.length });
-    }
-    if (b.paso === 'proyecto') {
-      const n = Number(b.n);
-      if (!(n >= 0 && n < PROYECTOS_DEMO.length) || !b.ctx) throw new HttpError(400, 'Paso no válido');
-      const ya = await one(c.env, 'SELECT id FROM pm_proyectos WHERE business_id = ? AND codigo = ?', c.businessId, PROYECTOS_DEMO[n].codigo);
-      return json({ id: ya ? ya.id : await demoProyecto(api, n, b.ctx, today()) });
-    }
-    if (b.paso === 'cierre') {
-      const ps = await all(c.env, `SELECT id, codigo, estado FROM pm_proyectos WHERE business_id = ? AND codigo IN (${codigos.map(() => '?').join(',')})`, c.businessId, ...codigos);
-      const ids = codigos.map((k) => ps.find((p) => p.codigo === k)?.id);
-      if (ids.some((x) => !x)) throw new HttpError(400, 'Faltan proyectos de la demo');
-      if (ps.find((p) => p.codigo === codigos[5]).estado !== 'cerrado') await demoCierre(api, ids, today());
-      await audit(c, 'Cargó la PMO de demostración', { modulo: 'proyectos' });
-      return json({ ok: true });
-    }
-    throw new HttpError(400, 'Paso no válido');
-  });
-
-  r.post('/api/pmo/ejemplo', 'manager:proyectos', async (c) => {
-    const ya = await one(c.env, 'SELECT id FROM pm_proyectos WHERE business_id = ? AND codigo = ?', c.businessId, CODIGO);
-    if (ya) return json({ id: ya.id, existia: true });
-    const L = (m, ruta, body) => llamar(c, m, ruta, body === undefined ? {} : { body });
-    const hoy = today(), d = (n) => addDays(hoy, n);
+export async function demoEjemplo(api, hoy) {
+    const L = (m, ruta, body) => api(ruta, m, body);
+    const d = (n) => addDays(hoy, n);
     const mes = (n) => { const x = new Date(Date.parse(hoy.slice(0, 7) + '-15T12:00:00Z')); x.setUTCMonth(x.getUTCMonth() + n); return x.toISOString().slice(0, 7); };
     const cat = await L('GET', '/api/pmo/todo');
 
@@ -238,7 +196,5 @@ export function routes(r) {
     await L('POST', '/api/cierre/beneficios', { proyecto_id: pid, nombre: 'Tasa de cierre de oportunidades', tipo: 'financiero', indicador: 'Oportunidades ganadas / total', linea_base: '18 %', meta: '25 %', valor_esperado: 450000000, estado: 'esperado' });
     await L('POST', '/api/cierre/evaluaciones', { proyecto_id: pid, nombre: 'Caso de negocio', inversion: 300000000, tasa: 12, flujos: [90000000, 150000000, 170000000, 170000000] });
 
-    await audit(c, 'Cargó el proyecto de ejemplo PMI', { modulo: 'proyectos' });
-    return json({ id: pid }, 201);
-  });
+    return pid;
 }

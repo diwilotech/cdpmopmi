@@ -15,7 +15,7 @@ La versión anterior (Copilot, FastAPI/Flask) quedó en la rama `respaldo-copilo
   4. `control` indicadores (valor ganado: SPI, CPI, EAC; salud ponderada y semáforo), riesgos (matriz 5×5), cambios (deciden dirección o roles PMO aprobadores; «aplicar» mueve fecha/presupuesto), auditorías.
   5. `cierre` resultados/acta, lecciones, beneficios, evaluación financiera (VPN, TIR, payback).
   - `oficina` central de aprobaciones (`src/lib/aprobar.js`), órdenes de ejecución, roles PMO, tipo de PMO, bitácora. `documentos` biblioteca tipo notas (editor de Academia: `doc-editor.js`, `doc-lectura.js`, `documentos-ui.js`), plantillas PMI en `src/lib/documentos-pmi.js`.
-  - Gantt interactivo `public/js/pages/gantt.js` (`window.PMGantt`). Proyecto de ejemplo: `src/api/ejemplo.js`.
+  - Gantt interactivo `public/js/pages/gantt.js` (`window.PMGantt`). Datos de prueba (solo local): `scripts/seed-ejemplo.mjs` + `scripts/demo-*.mjs`.
   - `proyectos` lista, tablero de portafolio, ficha 360 (`#p=<id>`), PMs, CSV, informe imprimible. `pmo` = Configuración (catálogos, metodología, criterios; solo admin).
 - Inicio = Dashboard central (`/m/dashboard.js`); lo propio en `public/js/pages/inicio.js` («Dashboard general de la PMO»: estado, presupuesto, avance, desempeño, alertas).
 - Lógica común: `src/lib/pmo.js` (permisos `puedeEditar`/`exigirEditar`, `hija()` para entidades del proyecto, `indicadores()`, `alertas()`, `finanzas()`, `historial()`). UI común: `public/js/pages/pmo.js` (`window.PM`).

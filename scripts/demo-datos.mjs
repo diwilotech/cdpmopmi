@@ -1,6 +1,5 @@
-// Datos de la PMO de demostración, por pasos cortos (en el plan gratuito de Workers cada petición tiene un tope de consultas y CPU).
-// La usan el botón «Cargar demo» (src/api/ejemplo.js, con llamar()) y el seed local (scripts/seed-ejemplo.mjs, por HTTP).
-// api(ruta, metodo, cuerpo) → respuesta JSON. Pasos: 'base' → 'proyecto' (0..5, con el contexto de base) → 'cierre'.
+// Datos de la PMO de demostración para el seed local (scripts/seed-ejemplo.mjs), por las rutas normales de la API.
+// api(ruta, metodo, cuerpo) → respuesta JSON. Orden: base → proyecto 0..5 → (ejemplo y aplicar-todos) → cierre.
 export const PROYECTOS_DEMO = [
   { codigo: 'PRY-001', nombre: 'Implementación ERP financiero', estado: 'en_ejecucion', fase: 'ejecucion', ini: -75, fin: 60, pres: 420000000, ob: 0, pg: true, plat: 0, sobre: 1.18 },
   { codigo: 'PRY-002', nombre: 'Automatización de bodega', estado: 'en_ejecucion', fase: 'planificacion', ini: -20, fin: 120, pres: 250000000, ob: 1, pg: null, plat: 0, sobre: 0.9 },

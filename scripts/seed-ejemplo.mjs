@@ -3,7 +3,8 @@
 // Uso: npm run db:migrate:local && node scripts/seed-ejemplo.mjs   (deja la app en http://localhost:8799 hasta Ctrl+C)
 // Entra con el correo y la clave que imprime al final (o con la cookie de sesión). Nunca toca la base remota.
 import { startApp, newBusiness, newMember, APP, TS_TOKEN } from './test-helpers.mjs';
-import { demoBase, demoProyecto, demoCierre, PROYECTOS_DEMO } from '../src/lib/demo-datos.js';
+import { demoBase, demoProyecto, demoCierre, PROYECTOS_DEMO } from './demo-datos.mjs';
+import { demoEjemplo } from './demo-ejemplo.mjs';
 
 await startApp();
 const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
@@ -17,7 +18,7 @@ const api = async (path, method = 'GET', body) => {
 const ctx = await demoBase(api);
 const ids = [];
 for (let n = 0; n < PROYECTOS_DEMO.length; n++) ids.push(await demoProyecto(api, n, ctx, hoy));
-await api('/api/pmo/ejemplo', 'POST');
+await demoEjemplo((ruta, metodo = 'GET', body) => api(ruta, metodo, body), hoy);
 await api('/api/documentos/aplicar-todos', 'POST');
 await demoCierre(api, ids, hoy);
 // Roles PMO (solo en local: necesitan personas del equipo)
