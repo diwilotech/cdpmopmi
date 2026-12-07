@@ -72,4 +72,15 @@ export default async function ({ check, newBusiness, newMember }) {
   check('Ejemplo: cargarlo otra vez no lo repite', (await A.app('/api/pmo/ejemplo', { method: 'POST' })).data.existia === true);
   const at = await A.app('/api/documentos/aplicar-todos', { method: 'POST' });
   check('Documentos: aplicar a todos los proyectos (solo admin)', at.status === 201 && at.data.proyectos >= 2 && (await PMx.app('/api/documentos/aplicar-todos', { method: 'POST' })).status === 403);
+
+  // PMO de demostración por pasos (en un negocio sin proyectos)
+  check('Demo: no se carga en un negocio con proyectos propios (409)', (await A.app('/api/pmo/demo', { method: 'POST', body: { paso: 'base' } })).status === 409);
+  const D = await newBusiness('Demo PMO', { login: true });
+  const base = (await D.app('/api/pmo/demo', { method: 'POST', body: { paso: 'base' } })).data;
+  for (let n = 0; n < base.total; n++) await D.app('/api/pmo/demo', { method: 'POST', body: { paso: 'proyecto', n, ctx: base.ctx } });
+  await D.app('/api/pmo/ejemplo', { method: 'POST' }); await D.app('/api/documentos/aplicar-todos', { method: 'POST' });
+  const fin = await D.app('/api/pmo/demo', { method: 'POST', body: { paso: 'cierre' } });
+  const lista = (await D.app('/api/proyectos/proyectos')).data.rows;
+  check('Demo: carga 7 proyectos, uno cerrado, y deja pendientes en la central', fin.status === 200 && lista.length === 7 && lista.some((p) => p.estado === 'cerrado') && (await D.app('/api/oficina/pendientes')).data.items.length > 3);
+  check('Demo: repetir un paso no duplica', (await D.app('/api/pmo/demo', { method: 'POST', body: { paso: 'proyecto', n: 0, ctx: base.ctx } })).status === 200 && (await D.app('/api/proyectos/proyectos')).data.rows.length === 7);
 }

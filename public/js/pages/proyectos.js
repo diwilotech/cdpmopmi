@@ -19,6 +19,20 @@ DW.ready.then(async (me) => {
   acc.querySelector('[data-nuevo]')?.addEventListener('click', async () => { const id = await PM.formProyecto(null); if (id) abrir(id); });
 
   const abrir = (id) => { PM.setP(id); route(); };
+  // Demo por pasos cortos (cada petición del plan gratuito tiene un tope de consultas)
+  async function cargarDemo(btn, prog) {
+    btn.disabled = true;
+    const paso = (t) => { prog.textContent = t; };
+    try {
+      paso('Preparando objetivos, portafolio y biblioteca PMI…');
+      const { ctx, total } = await api('/api/pmo/demo', { method: 'POST', body: { paso: 'base' } });
+      for (let n = 0; n < total; n++) { paso(`Creando proyecto ${n + 1} de ${total}…`); await api('/api/pmo/demo', { method: 'POST', body: { paso: 'proyecto', n, ctx } }); }
+      paso('Creando el proyecto de ejemplo PMI con sus documentos…'); await api('/api/pmo/ejemplo', { method: 'POST' });
+      paso('Aplicando la documentación PMI a los proyectos…'); await api('/api/documentos/aplicar-todos', { method: 'POST' });
+      paso('Registrando cambios, auditorías, cierre y órdenes…'); await api('/api/pmo/demo', { method: 'POST', body: { paso: 'cierre' } });
+      toast('Demo cargada'); pintar();
+    } catch (x) { toast(x.message, false); paso('Se detuvo: puedes volver a intentarlo, continúa donde quedó.'); btn.disabled = false; }
+  }
   async function route() {
     const id = PM.getP();
     if (id) { seg.hidden = true; acc.hidden = true; return PM.ficha(view, id, { volver: () => { PM.setP(null); route(); } }); }
@@ -33,7 +47,12 @@ DW.ready.then(async (me) => {
     const t = await api('/api/proyectos/tablero');
     if (!t.kpis.total) {
       view.innerHTML = '<div data-v></div>';
-      return V?.vacio(view.querySelector('[data-v]'), { icono: 'bi-kanban', titulo: 'Aún no hay proyectos', texto: 'Crea el primero: la metodología de la PMO se copia sola como entregables y quedas como su PM.', accion: RO ? undefined : { texto: 'Nuevo proyecto', hacer: async () => { const id = await PM.formProyecto(null); if (id) abrir(id); } } });
+      V?.vacio(view.querySelector('[data-v]'), { icono: 'bi-kanban', titulo: 'Aún no hay proyectos', texto: 'Crea el primero: la metodología de la PMO se copia sola como entregables y quedas como su PM.', accion: RO ? undefined : { texto: 'Nuevo proyecto', hacer: async () => { const id = await PM.formProyecto(null); if (id) abrir(id); } } });
+      if (!RO && ['owner', 'admin'].includes(me.role)) {
+        view.insertAdjacentHTML('beforeend', `<div class="dw-card mt-3 d-flex flex-wrap align-items-center gap-3"><i class="bi bi-stars fs-3 text-primary"></i><div class="flex-grow-1"><div class="fw-semibold">¿Quieres verla funcionando?</div><div class="small text-body-secondary">Carga una PMO de demostración: objetivos, portafolio, 7 proyectos en distintos estados, órdenes, aprobaciones pendientes y la documentación PMI diligenciada. Puedes borrarla después.</div><div class="small mt-1" data-prog></div></div><button class="btn btn-primary" data-demo><i class="bi bi-magic me-1"></i>Cargar demo de la PMO</button></div>`);
+        view.querySelector('[data-demo]').onclick = (e) => cargarDemo(e.currentTarget, view.querySelector('[data-prog]'));
+      }
+      return;
     }
     if (modo === 'tablero') return tablero(t);
     if (modo === 'kanban') return kanban(t);
