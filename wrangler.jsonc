@@ -42,7 +42,7 @@
     {
       "binding": "DB",
       "database_name": "cdpmopmi",
-      "database_id": "PENDIENTE",
+      "database_id": "9caf5865-0b79-487d-9922-b340859b7268",
       "migrations_dir": "migrations"
     }
   ],
