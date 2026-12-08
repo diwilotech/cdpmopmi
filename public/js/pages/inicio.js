@@ -18,21 +18,25 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
       ['cierre', '5. Cierre y mejora', 'bi-flag', '/staff/cierre.html', ['Resultados', 'Lecciones aprendidas', 'Beneficios']]];
     const DASH = [['Estado de proyectos', 'pm-d-est', 'bi-kanban'], ['Presupuesto', 'pm-d-cur', 'bi-cash-stack'], ['Avance', 'pm-d-av', 'bi-bar-chart-steps'], ['Desempeño', 'pm-d-sem', 'bi-heart-pulse'], ['Alertas', 'pm-d-al', 'bi-bell']];
     const activos = new Set(me.modules.map((m) => m.id));
-    host.innerHTML = `<style>.pm-bl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}@media(max-width:900px){.pm-bl{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.pm-bl{grid-template-columns:1fr}}
-      .pm-box{border:1px solid var(--bs-border-color);border-radius:16px;background:var(--bs-body-bg);overflow:hidden;display:flex;flex-direction:column}
-      .pm-box>a.hd{display:flex;gap:10px;align-items:center;padding:12px 14px;background:color-mix(in srgb,var(--dw-p) 10%,var(--bs-body-bg));color:inherit;text-decoration:none;border-bottom:1px solid var(--bs-border-color)}
-      .pm-box>a.hd:hover{background:color-mix(in srgb,var(--dw-p) 18%,var(--bs-body-bg))}.pm-box>a.hd i{font-size:1.35rem;color:var(--dw-p)}.pm-box>a.hd b{font-size:.98rem}
-      .pm-box ul{list-style:none;margin:0;padding:8px 10px;display:grid;gap:6px}.pm-box li a{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:10px;border:1px solid var(--bs-border-color);color:inherit;text-decoration:none;font-size:.88rem}
-      .pm-box li a:hover{border-color:var(--dw-p);color:var(--dw-p)}.pm-box li i{color:var(--dw-p)}
-      .pm-box.dash{border:2px solid var(--dw-p)}.pm-box.dash>a.hd{background:var(--dw-p);color:#fff}.pm-box.dash>a.hd i{color:#fff}
+    host.innerHTML = `<style>.pm-arq{border:1px solid var(--bs-border-color);border-radius:16px;padding:14px;margin-bottom:14px;background:var(--bs-body-bg)}
+      .pm-arq>h3{font-size:1.05rem;margin:0 0 12px}.pm-arq .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.pm-arq .g{grid-template-columns:1fr}}
+      .pm-arq a.b{display:block;text-align:center;padding:14px 12px;border-radius:12px;text-decoration:none;color:inherit;background:rgba(var(--bs-body-color-rgb),.045);border:1px solid transparent;transition:border-color .12s,transform .12s}
+      .pm-arq a.b:hover{border-color:var(--dw-p);transform:translateY(-1px)}.pm-arq a.b b{display:block;text-transform:uppercase;letter-spacing:.02em;font-size:.98rem;margin-bottom:3px}.pm-arq a.b small{color:var(--bs-secondary-color);font-size:.82rem}
+      .pm-arq a.b.top{background:var(--dw-p);color:#fff}.pm-arq a.b.top small{color:rgba(255,255,255,.85)}
+      .pm-arq a.b.dash{background:color-mix(in srgb,#16a34a 9%,var(--bs-body-bg))}.pm-arq .fl{text-align:center;color:var(--bs-secondary-color);margin:6px 0}
+      .pm-arq .s{color:inherit;text-decoration:none}.pm-arq .s:hover{text-decoration:underline}
       .pm-bl2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:16px}.pm-bl2 a{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dw-p) 40%,transparent);background:color-mix(in srgb,var(--dw-p) 8%,var(--bs-body-bg));color:inherit;text-decoration:none}.pm-bl2 a:hover{border-color:var(--dw-p)}.pm-bl2 i{font-size:1.4rem;color:var(--dw-p)}.pm-bl2 .n{margin-left:auto;font-weight:700;font-size:1.1rem}</style>
-      <div class="pm-bl">${BLOQUES.filter(([id]) => activos.has(id)).map(([, t, ic, ruta, items]) => `<div class="pm-box"><a class="hd" href="${ruta}"><i class="bi ${ic}"></i><b>${t}</b></a><ul>${items.map((x) => `<li><a href="${ruta}"><i class="bi bi-check2-square"></i>${x}</a></li>`).join('')}</ul></div>`).join('')}
-        <div class="pm-box dash"><a class="hd" href="#pm-d-est"><i class="bi bi-speedometer"></i><b>Dashboard general de la PMO</b></a><ul>${DASH.map(([x, ancla, ic]) => `<li><a href="#${ancla}" data-ancla="${ancla}"><i class="bi ${ic}"></i>${x}</a></li>`).join('')}</ul></div></div>
+      <div class="pm-arq"><h3>Arquitectura funcional de una PMO</h3>${(() => {
+        const caja = ([, t, , ruta, items], cls = '') => `<a class="b ${cls}" href="${ruta}"><b>${t}</b><small>${items.join(' · ')}</small></a>`;
+        const [b1, ...resto] = BLOQUES.filter(([id]) => activos.has(id));
+        return `${b1 ? `${caja(b1, 'top')}<div class="fl" aria-hidden="true">↓</div>` : ''}<div class="g">${resto.map((x) => caja(x)).join('')}</div>
+          <a class="b dash mt-2" href="#pm-d-est" data-ancla="pm-d-est"><b>Dashboard general de la PMO</b><small>${DASH.map(([x, ancla]) => `<span class="s" data-ancla="${ancla}" role="link" tabindex="0">${x}</span>`).join(' · ')}</small></a>`;
+      })()}</div>
       <div class="pm-bl2">${activos.has('oficina') ? '<a href="/staff/oficina.html"><i class="bi bi-building-check"></i><span><b>Oficina PMO · Central de aprobaciones</b><small class="d-block text-body-secondary">Órdenes internas, aprobaciones, roles y tipo de PMO</small></span><span class="n" data-pend></span></a>' : ''}
         ${activos.has('documentos') ? '<a href="/staff/documentos.html"><i class="bi bi-journal-richtext"></i><span><b>Documentación</b><small class="d-block text-body-secondary">Oficina PMO, plantillas PMI y documentos de cada proyecto</small></span></a>' : ''}</div>
       <div data-cuerpo></div>`;
     const cuerpo = host.querySelector('[data-cuerpo]');
-    host.querySelectorAll('[data-ancla]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); host.querySelector(`#${a.dataset.ancla}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+    host.querySelectorAll('[data-ancla]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); host.querySelector(`#${a.dataset.ancla}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
     if (activos.has('oficina')) api('/api/oficina/pendientes').then((d) => { const n = d.items.length, e = host.querySelector('[data-pend]'); if (e) e.innerHTML = n ? `<span class="badge rounded-pill text-bg-${d.puede_aprobar ? 'danger' : 'secondary'}" title="${d.puede_aprobar ? 'Pendientes de tu aprobación' : 'Pendientes de aprobación'}">${n}</span>` : '<i class="bi bi-check2-circle text-success fs-5"></i>'; }).catch(() => {});
     V?.esqueleto(cuerpo, 3);
     let t;
