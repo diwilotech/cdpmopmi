@@ -1,5 +1,5 @@
 // Inicio = módulo Dashboard de Diwilo Modulos (saludo con la marca, alertas, accesos y agentes). Aquí se registra el
-// DASHBOARD GENERAL DE LA PMO: estado de los proyectos, presupuesto, avance, desempeño (salud) y alertas, con accesos a los cinco bloques.
+// DASHBOARD GENERAL DE LA PMO: estado de los proyectos, desempeño (salud) y alertas (a lo ancho), con accesos a los cinco bloques.
 window.DwSinFigura = true;    // sin «Así funciona tu negocio» (la línea Gestión de proyectos aún no tiene figura isométrica)
 window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: este tablero las reemplaza
 (window.DwDashboard = window.DwDashboard || []).push({
@@ -16,7 +16,7 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
       ['ejecucion', '3. Ejecución', 'bi-play-circle', '/staff/ejecucion.html', ['Tareas', 'Equipos', 'Entregables', 'Calidad']],
       ['control', '4. Control', 'bi-speedometer2', '/staff/control.html', ['Indicadores', 'Riesgos', 'Cambios', 'Auditorías']],
       ['cierre', '5. Cierre y mejora', 'bi-flag', '/staff/cierre.html', ['Resultados', 'Lecciones aprendidas', 'Beneficios']]];
-    const DASH = [['Estado de proyectos', 'pm-d-est', 'bi-kanban'], ['Presupuesto', 'pm-d-cur', 'bi-cash-stack'], ['Avance', 'pm-d-av', 'bi-bar-chart-steps'], ['Desempeño', 'pm-d-sem', 'bi-heart-pulse'], ['Alertas', 'pm-d-al', 'bi-bell']];
+    const DASH = [['Estado de proyectos', 'pm-d-est', 'bi-kanban'], ['Desempeño', 'pm-d-sem', 'bi-heart-pulse'], ['Alertas', 'pm-d-al', 'bi-bell']];
     const activos = new Set(me.modules.map((m) => m.id));
     host.innerHTML = `<style>.pm-arq{border:1px solid var(--bs-border-color);border-radius:16px;padding:14px;margin-bottom:14px;background:var(--bs-body-bg)}
       .pm-arq>h3{font-size:1.05rem;margin:0 0 12px}.pm-arq .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.pm-arq .g{grid-template-columns:1fr}}
@@ -49,16 +49,9 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
     cuerpo.innerHTML = `${t.sugerencias.length ? `<div class="mb-3">${PM.sugerenciasHtml(t.sugerencias)}</div>` : ''}
       <div class="dv-g"><div class="dv-p" id="pm-d-est"><h3>Estado de los proyectos</h3><div class="sub">${k.total} en el portafolio</div><div data-est></div></div>
         <div class="dv-p" id="pm-d-sem"><h3>Desempeño</h3><div class="sub">Semáforo de salud de los activos</div><div data-sem></div></div></div>
-      <div class="dv-g"><div class="dv-p" id="pm-d-cur"><h3>Presupuesto</h3><div class="sub">Planeado vs. ejecutado acumulado</div><div data-cur></div></div>
-        <div class="dv-p" id="pm-d-al"><h3>Alertas</h3><div class="sub">${t.alertas.length} por atender</div><div data-al></div></div></div>
-      <div class="dv-p mb-3" id="pm-d-av"><h3>Avance por proyecto</h3><div class="sub">Real vs. planeado a hoy (activos)</div><div data-av></div></div>`;
+      <div class="dv-p mb-3" id="pm-d-al"><h3 class="fs-5">Alertas</h3><div class="sub">${t.alertas.length} por atender</div><div data-al></div></div>`;
     V.embudo(cuerpo.querySelector('[data-est]'), t.por_estado.filter((e) => e.n).map((e) => ({ nombre: PM.ESTADOS[e.estado][0], valor: e.n })), { fmt: String });
     V.dona(cuerpo.querySelector('[data-sem]'), [{ nombre: 'En regla', valor: k.semaforo.verde, color: '#16a34a' }, { nombre: 'Atención', valor: k.semaforo.amarillo, color: '#d97706' }, { nombre: 'En riesgo', valor: k.semaforo.rojo, color: '#dc2626' }], { centro: 'Activos', fmt: String });
-    if (t.curva.length) V.linea(cuerpo.querySelector('[data-cur]'), { etiquetas: t.curva.map((c) => C.monthName(c.mes)), series: [{ nombre: 'Planeado', datos: t.curva.map((c) => c.plan) }, { nombre: 'Ejecutado', datos: t.curva.map((c) => c.real), color: '#F472B6' }], fmt: PM.money });
-    else cuerpo.querySelector('[data-cur]').innerHTML = '<p class="small text-body-secondary">Reparte el presupuesto por mes en el Costo general de cada proyecto para ver la curva.</p>';
-    cuerpo.querySelector('[data-al]').innerHTML = PM.alertasHtml(t.alertas.slice(0, 6));
-    const act = t.proyectos.filter((p) => p.avance_real != null && ['aprobado', 'en_ejecucion', 'en_pausa'].includes(p.estado)).slice(0, 12);
-    if (act.length) V.barras(cuerpo.querySelector('[data-av]'), { etiquetas: act.map((p) => p.codigo), series: [{ nombre: 'Planeado', datos: act.map((p) => p.avance_plan || 0), color: '#94a3b8' }, { nombre: 'Real', datos: act.map((p) => p.avance_real) }], fmt: (v) => `${v}%` });
-    else cuerpo.querySelector('[data-av]').innerHTML = '<p class="small text-body-secondary">Arma el cronograma de los proyectos para medir el avance.</p>';
+    cuerpo.querySelector('[data-al]').innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:8px 16px;font-size:1rem">${PM.alertasHtml(t.alertas.slice(0, 20))}</div>`;
   },
 });

@@ -10,6 +10,7 @@
   const ETAPAS = [['ideacion', 'Ideación'], ['factibilidad', 'Factibilidad'], ['desarrollo', 'Desarrollo'], ['cierre', 'Cierre']];
   const TONO = { borrador: 'secondary', ideacion: 'info', factibilidad: 'primary', desarrollo: 'primary', escalamiento: 'primary', cierre: 'warning', pausa: 'warning', cancelado: 'danger', terminado: 'success' };
   const f = JSON.parse(sessionStorage.getItem('pm_areas') || 'null') || { anio: String(new Date().getFullYear()), plat: '', pm: '', q: '' };
+  for (const k of ['anio', 'plat', 'pm']) f[k] = PM.arr(f[k]);
   const barra = (v, color = 'var(--dw-p)') => `<div class="progress" style="height:7px;min-width:70px" role="progressbar" aria-valuenow="${v ?? 0}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${Math.min(100, v ?? 0)}%;background:${color}"></div></div>`;
   const pct = (v) => (v == null ? '—' : `${v}%`);
   const tono = (v) => (v == null ? '' : v >= 90 ? 'text-success' : v >= 70 ? 'text-warning-emphasis' : 'text-danger');
@@ -31,20 +32,21 @@
     const anios = [...new Set([...d.filtros.anios, new Date().getFullYear()])].sort((a, b) => b - a);
     if (seg) seg.hidden = true;
     view.innerHTML = `<div class="dw-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-center">
-        <div class="input-group input-group-sm w-auto"><span class="input-group-text"><i class="bi bi-diagram-3 me-1"></i>Plataforma</span><select class="form-select" data-f="plat"><option value="">Todas</option>${d.filtros.plataformas.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>
-        <div class="input-group input-group-sm w-auto"><span class="input-group-text"><i class="bi bi-calendar me-1"></i>Año</span><select class="form-select" data-f="anio"><option value="">Todos</option>${anios.map((a) => `<option>${a}</option>`).join('')}</select></div>
-        <div class="input-group input-group-sm w-auto"><span class="input-group-text"><i class="bi bi-person me-1"></i>PM</span><select class="form-select" data-f="pm"><option value="">Todos</option>${d.filtros.pms.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('')}</select></div>
+        ${PM.multi('plat', 'bi-diagram-3', 'Plataformas', 'Todas', d.filtros.plataformas.map((p) => [p.id, p.nombre]), f.plat)}
+        ${PM.multi('anio', 'bi-calendar', 'Años', 'Todos', anios.map((a) => [a, a]), f.anio)}
+        ${PM.multi('pm', 'bi-person', 'PMs', 'Todos', d.filtros.pms.map((p) => [p.id, p.nombre]), f.pm)}
         <input class="form-control form-control-sm" style="max-width:220px" data-f="q" placeholder="Buscar proyecto o código" aria-label="Buscar"></div></div>
       <div class="d-flex flex-wrap gap-1 mb-2" data-sub role="group" aria-label="Vista de ejecución"></div>
       <div class="dv-p mb-3"><h3 data-gt></h3><div class="sub" data-gs></div><div data-g></div></div><div data-t></div>`;
     view.querySelectorAll('[data-f]').forEach((el) => { el.value = f[el.dataset.f] || ''; el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { f[el.dataset.f] = el.value; sessionStorage.setItem('pm_areas', JSON.stringify(f)); pintar(); }); });
+    PM.multiBind(view, (k, v) => { f[k] = v; sessionStorage.setItem('pm_areas', JSON.stringify(f)); pintar(); });
 
     function pintar() {
       const q = (f.q || '').toLowerCase();
-      const base = d.rows.filter((r) => r.estado_flujo !== 'cancelado' && enAnio(r, f.anio) && (!f.plat || String(r.plataforma_id) === f.plat) && (!f.pm || r.pms.some((p) => p.id === f.pm)) && (!q || `${r.codigo} ${r.nombre}`.toLowerCase().includes(q)));
+      const base = d.rows.filter((r) => r.estado_flujo !== 'cancelado' && (!f.anio.length || f.anio.some((a) => enAnio(r, a))) && PM.enSel(f.plat, r.plataforma_id) && (!f.pm.length || r.pms.some((p) => f.pm.includes(String(p.id)))) && (!q || `${r.codigo} ${r.nombre}`.toLowerCase().includes(q)));
       const g = view.querySelector('[data-g]'), t = view.querySelector('[data-t]'), gt = view.querySelector('[data-gt]'), gs = view.querySelector('[data-gs]');
       const estado = (r) => `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(d.estados[r.estado_flujo])}</span>`;
-      const anio = f.anio || String(new Date().getFullYear());
+      const anio = f.anio.length ? String(Math.max(...f.anio.map(Number))) : String(new Date().getFullYear());
 
       const subEl = view.querySelector('[data-sub]');
       subEl.hidden = !ej;
@@ -77,7 +79,7 @@
       if (!rs.length) return '<div class="dw-card text-center text-body-secondary py-4">Ningún proyecto con estos filtros.</div>';
       const grupos = new Map();
       for (const r of rs) for (const p of (r.pms.length ? r.pms : [{ id: '', nombre: 'Sin PM' }])) {
-        if (f.pm && p.id !== f.pm) continue;
+        if (f.pm.length && !f.pm.includes(String(p.id))) continue;
         if (!grupos.has(p.id)) grupos.set(p.id, { nombre: p.nombre, iniciales: p.iniciales, rows: [] });
         grupos.get(p.id).rows.push(r);
       }

@@ -609,6 +609,25 @@
   }
   const dlMini = (pares) => `<ul class="list-unstyled mb-0">${pares.map(([a, b]) => `<li class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-body-secondary">${esc(a)}</span><b class="text-end">${b}</b></li>`).join('')}</ul>`;
 
-  window.PM = { carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
+  // Filtro de selección múltiple (plataformas, años, PMs): valores como texto; [] = todos.
+  const arr = (v) => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
+  const enSel = (sel, v) => !sel?.length || sel.includes(String(v));
+  const multi = (k, icono, label, todos, opciones, sel = []) => {
+    const s = new Set(arr(sel));
+    return `<div class="dropdown pm-multi" data-multi="${k}"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle text-start text-truncate" style="max-width:280px" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><i class="bi ${icono} me-1"></i>${esc(label)}: <span data-txt></span></button>
+      <div class="dropdown-menu p-2 shadow-sm" style="max-height:340px;overflow:auto;min-width:230px"><button type="button" class="btn btn-link btn-sm p-0 mb-1 text-decoration-none" data-todos>${esc(todos)}</button>
+      ${opciones.map(([v, t]) => `<label class="dropdown-item d-flex gap-2 align-items-center rounded small"><input type="checkbox" class="form-check-input m-0" value="${esc(v)}" ${s.has(String(v)) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div></div>`;
+  };
+  // Conecta los filtros múltiples de root; onChange(k, valores[]).
+  const multiBind = (root, onChange) => root.querySelectorAll('[data-multi]').forEach((d) => {
+    const todos = d.querySelector('[data-todos]').textContent;
+    const marcados = () => [...d.querySelectorAll('input:checked')];
+    const txt = () => { const v = marcados(); d.querySelector('[data-txt]').textContent = !v.length ? todos : v.length <= 2 ? v.map((i) => i.parentElement.textContent.trim()).join(', ') : `${v.length} seleccionados`; const b = d.querySelector('button'); b.classList.toggle('btn-outline-primary', v.length > 0); b.classList.toggle('btn-outline-secondary', !v.length); };
+    txt();
+    d.addEventListener('change', () => { txt(); onChange(d.dataset.multi, marcados().map((i) => i.value)); });
+    d.querySelector('[data-todos]').onclick = () => { d.querySelectorAll('input').forEach((i) => { i.checked = false; }); txt(); onChange(d.dataset.multi, []); };
+  });
+
+  window.PM = { arr, enSel, multi, multiBind, carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
     todo, lista, personas, viz, getP, setP, selector, tabla, accion, gantt, matriz, matrizDe, alertasHtml, sugerenciasHtml, formProyecto, editarPMs, actaCierre, informe, ficha, nombreP };
 })();

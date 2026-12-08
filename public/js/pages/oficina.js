@@ -34,6 +34,7 @@ DW.ready.then(async (me) => {
   const grupoDe = (e) => (['borrador', 'pausa', 'cancelado', 'terminado'].includes(e) ? e : 'activos');
   const ini = (n) => { const w = String(n || '').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return !w.length ? '???' : w.length >= 3 ? w[0][0] + w[1][0] + w[2][0] : w.length === 2 ? (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X') : w[0].slice(0, 3).padEnd(3, 'X'); };
   const fA = JSON.parse(sessionStorage.getItem('pm_aprob') || 'null') || { grupos: [], pm: '', plat: '', anio: '', q: '' };
+  for (const k of ['pm', 'plat', 'anio']) fA[k] = PM.arr(fA[k]);
   let A = null; // { d: pendientes, L: listado }
 
   async function aprobaciones() {
@@ -42,13 +43,14 @@ DW.ready.then(async (me) => {
     view.innerHTML = `${!d.puede_aprobar ? '<div class="alert alert-light small"><i class="bi bi-info-circle me-1"></i>Puedes ver lo que está pendiente. Deciden el propietario, los administradores y los roles de dirección de la PMO.</div>' : ''}
       <div class="dw-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-center">
         <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Estado del proyecto">${GRUPOS.map(([k, l, i, t]) => `<button type="button" class="btn btn-outline-${t}" data-g="${k}"><i class="bi ${i} me-1"></i>${l} <span class="badge rounded-pill text-bg-light ms-1" data-n="${k}"></span></button>`).join('')}</div>
-        <div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text"><i class="bi bi-person me-1"></i>PM</span><select class="form-select" data-f="pm"><option value="">Todos los PMs</option>${L.filtros.pms.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('')}</select></div>
-        <div class="input-group input-group-sm" style="max-width:240px"><span class="input-group-text"><i class="bi bi-diagram-3 me-1"></i>Plataforma</span><select class="form-select" data-f="plat"><option value="">Todas</option>${L.filtros.plataformas.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>
-        <div class="input-group input-group-sm" style="max-width:170px"><span class="input-group-text"><i class="bi bi-calendar me-1"></i>Año</span><select class="form-select" data-f="anio"><option value="">Todos</option>${L.filtros.anios.map((a) => `<option>${a}</option>`).join('')}</select></div>
+        ${PM.multi('pm', 'bi-person', 'PMs', 'Todos', L.filtros.pms.map((p) => [p.id, p.nombre]), fA.pm)}
+        ${PM.multi('plat', 'bi-diagram-3', 'Plataformas', 'Todas', L.filtros.plataformas.map((p) => [p.id, p.nombre]), fA.plat)}
+        ${PM.multi('anio', 'bi-calendar', 'Años', 'Todos', L.filtros.anios.map((a) => [a, a]), fA.anio)}
         <div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text"><i class="bi bi-search"></i></span><input class="form-control" data-f="q" placeholder="Buscar proyecto" aria-label="Buscar proyecto"></div>
       </div></div>
       <div data-lista></div>`;
     view.querySelectorAll('[data-f]').forEach((el) => { el.value = fA[el.dataset.f] || ''; el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { fA[el.dataset.f] = el.value; lista(); }); });
+    PM.multiBind(view, (k, v) => { fA[k] = v; lista(); });
     view.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { fA.grupos = fA.grupos.includes(b.dataset.g) ? fA.grupos.filter((x) => x !== b.dataset.g) : [...fA.grupos, b.dataset.g]; lista(); });
     lista();
   }
@@ -62,11 +64,11 @@ DW.ready.then(async (me) => {
     const por = new Map();
     for (const x of d.items) { const k = P.has(x.proyecto_id) ? x.proyecto_id : 0; if (!por.has(k)) por.set(k, []); por.get(k).push(x); }
     const q = (fA.q || '').toLowerCase();
-    const pasa = (r) => (!fA.pm || r.pms.some((p) => p.id === fA.pm)) && (!fA.plat || String(r.plataforma_id) === fA.plat) && (!fA.anio || String(r.anio) === fA.anio) && (!q || `${r.codigo} ${r.nombre}`.toLowerCase().includes(q));
+    const pasa = (r) => (!fA.pm.length || r.pms.some((p) => fA.pm.includes(String(p.id)))) && PM.enSel(fA.plat, r.plataforma_id) && PM.enSel(fA.anio, r.anio) && (!q || `${r.codigo} ${r.nombre}`.toLowerCase().includes(q));
     const base = [...por.keys()].filter((k) => k && pasa(P.get(k)));
     for (const [k] of GRUPOS) view.querySelector(`[data-n="${k}"]`).textContent = base.filter((id) => grupoDe(P.get(id).estado_flujo) === k).length;
     const ids = base.filter((id) => !fA.grupos.length || fA.grupos.includes(grupoDe(P.get(id).estado_flujo)));
-    const sinProy = por.has(0) && !fA.pm && !fA.plat && !fA.anio && !q && !fA.grupos.length;
+    const sinProy = por.has(0) && !fA.pm.length && !fA.plat.length && !fA.anio.length && !q && !fA.grupos.length;
     if (!ids.length && !sinProy) return V.vacio(lst, { icono: 'bi-check2-circle', titulo: d.items.length ? 'Ningún proyecto con pendientes en estos filtros' : 'Nada pendiente', texto: 'Cuando un PM envíe una orden, un cambio, un entregable, un documento o un acta de cierre, su proyecto aparecerá aquí.' });
     const fila = (id, r) => {
       const its = por.get(id), viejo = its.map((x) => x.fecha).filter(Boolean).sort()[0];

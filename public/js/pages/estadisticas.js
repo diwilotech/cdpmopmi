@@ -10,6 +10,7 @@
   const COL_DIST = { Transformar: '#556B2F', Fortalecer: '#64748b', Crecer: '#16a34a' };
   const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const filtros = JSON.parse(sessionStorage.getItem('pm_estad') || 'null') || { anio: String(new Date().getFullYear()), pm: '', plat: '', periodo: 'trimestre' };
+  for (const k of ['anio', 'pm', 'plat']) filtros[k] = PM.arr(filtros[k]);
   const guardarF = () => sessionStorage.setItem('pm_estad', JSON.stringify(filtros));
   const prom = (arr) => { const v = arr.filter((x) => x != null); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
   const pct = (v) => (v == null ? '—' : `${v}%`);
@@ -23,17 +24,18 @@
     const V = await PM.viz();
     view.innerHTML = '<div data-sk></div>'; V?.esqueleto(view.querySelector('[data-sk]'), 3);
     const d = await api('/api/proyectos/listado');
-    const anios = [...new Set([...d.filtros.anios, Number(filtros.anio) || new Date().getFullYear()])].sort((a, b) => b - a);
+    const anios = [...new Set([...d.filtros.anios, new Date().getFullYear()])].sort((a, b) => b - a);
     view.innerHTML = `<div class="dw-card mb-3"><div class="pe-f">
-      <div class="input-group input-group-sm"><span class="input-group-text"><i class="bi bi-calendar me-1"></i>Año</span><select class="form-select" data-f="anio"><option value="">Todos</option>${anios.map((a) => `<option>${a}</option>`).join('')}</select></div>
-      <div class="input-group input-group-sm"><span class="input-group-text"><i class="bi bi-person me-1"></i>PM</span><select class="form-select" data-f="pm"><option value="">Todos los PMs</option>${d.filtros.pms.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('')}</select></div>
-      <div class="input-group input-group-sm"><span class="input-group-text"><i class="bi bi-diagram-3 me-1"></i>Plataforma</span><select class="form-select" data-f="plat"><option value="">Todas</option>${d.filtros.plataformas.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>
+      ${PM.multi('anio', 'bi-calendar', 'Años', 'Todos', anios.map((a) => [a, a]), filtros.anio)}
+      ${PM.multi('pm', 'bi-person', 'PMs', 'Todos', d.filtros.pms.map((p) => [p.id, p.nombre]), filtros.pm)}
+      ${PM.multi('plat', 'bi-diagram-3', 'Plataformas', 'Todas', d.filtros.plataformas.map((p) => [p.id, p.nombre]), filtros.plat)}
       ${extra}</div></div><div data-c></div>`;
-    for (const k of ['anio', 'pm', 'plat', 'periodo']) { const el = view.querySelector(`[data-f="${k}"]`); if (el) el.value = filtros[k] || ''; }
+    for (const k of ['periodo']) { const el = view.querySelector(`[data-f="${k}"]`); if (el) el.value = filtros[k] || ''; }
     return { V, d, cuerpo: view.querySelector('[data-c]') };
   }
-  const filtrar = (rows) => rows.filter((r) => (!filtros.anio || String(r.anio) === filtros.anio) && (!filtros.pm || r.pms.some((p) => p.id === filtros.pm)) && (!filtros.plat || String(r.plataforma_id) === filtros.plat));
-  const alCambiar = (view, fn) => view.querySelectorAll('[data-f]').forEach((s) => s.addEventListener('change', () => { filtros[s.dataset.f] = s.value; guardarF(); fn(); }));
+  const filtrar = (rows) => rows.filter((r) => PM.enSel(filtros.anio, r.anio) && pmOk(r) && PM.enSel(filtros.plat, r.plataforma_id));
+  const pmOk = (r) => !filtros.pm.length || r.pms.some((p) => filtros.pm.includes(String(p.id)));
+  const alCambiar = (view, fn) => { view.querySelectorAll('[data-f]').forEach((s) => s.addEventListener('change', () => { filtros[s.dataset.f] = s.value; guardarF(); fn(); })); PM.multiBind(view, (k, v) => { filtros[k] = v; guardarF(); fn(); }); };
 
   // ---------- Desempeño ----------
   async function desempeno(view) {
@@ -78,13 +80,13 @@
     const fc = (await api('/api/proyectos/flujo-caja')).rows;
     const pintar = () => {
       // En costos el año filtra los meses del flujo de caja, no el año de inicio del proyecto
-      const ids = new Set(d.rows.filter((r) => (!filtros.pm || r.pms.some((p) => p.id === filtros.pm)) && (!filtros.plat || String(r.plataforma_id) === filtros.plat)).map((r) => r.id));
-      const rows = fc.filter((x) => ids.has(x.proyecto_id) && (!filtros.anio || x.mes.startsWith(filtros.anio)));
-      const per = filtros.periodo || 'trimestre';
+      const ids = new Set(d.rows.filter((r) => pmOk(r) && PM.enSel(filtros.plat, r.plataforma_id)).map((r) => r.id));
+      const rows = fc.filter((x) => ids.has(x.proyecto_id) && PM.enSel(filtros.anio, x.mes.slice(0, 4)));
+      const per = filtros.periodo || 'trimestre', uno = filtros.anio.length === 1 ? filtros.anio[0] : '';
       const clave = (mes) => { const a = mes.slice(0, 4), m = Number(mes.slice(5, 7)); return per === 'mes' ? mes : per === 'trimestre' ? `${a}-T${Math.ceil(m / 3)}` : per === 'semestre' ? `${a}-S${m <= 6 ? 1 : 2}` : a; };
-      const nombre = (k) => (per === 'mes' ? `${MESES[Number(k.slice(5, 7)) - 1]}${filtros.anio ? '' : ` ${k.slice(2, 4)}`}` : per === 'anio' ? k : filtros.anio ? k.slice(5) : k.replace('-', ' '));
+      const nombre = (k) => (per === 'mes' ? `${MESES[Number(k.slice(5, 7)) - 1]}${uno ? '' : ` ${k.slice(2, 4)}`}` : per === 'anio' ? k : uno ? k.slice(5) : k.replace('-', ' '));
       let claves = [...new Set(rows.map((x) => clave(x.mes)))].sort();
-      if (filtros.anio && per !== 'anio') claves = per === 'mes' ? MESES.map((_, i) => `${filtros.anio}-${String(i + 1).padStart(2, '0')}`) : per === 'trimestre' ? [1, 2, 3, 4].map((q) => `${filtros.anio}-T${q}`) : [`${filtros.anio}-S1`, `${filtros.anio}-S2`];
+      if (uno && per !== 'anio') claves = per === 'mes' ? MESES.map((_, i) => `${uno}-${String(i + 1).padStart(2, '0')}`) : per === 'trimestre' ? [1, 2, 3, 4].map((q) => `${uno}-T${q}`) : [`${uno}-S1`, `${uno}-S2`];
       const sum = (k, t, campo) => rows.filter((x) => clave(x.mes) === k && (!t || x.tipo === t)).reduce((s, x) => s + (x[campo] || 0), 0);
       const P = claves.map((k) => sum(k, null, 'presupuesto')), E = claves.map((k) => sum(k, null, 'ejecutado'));
       const totP = P.reduce((s, x) => s + x, 0), totE = E.reduce((s, x) => s + x, 0);
@@ -92,7 +94,7 @@
       let acP = 0, acE = 0;
       const platN = new Map(d.rows.map((r) => [r.id, r.plataforma || 'Sin plataforma']));
       const porPlat = [...new Set([...ids].map((i) => platN.get(i)))].map((pl) => ({ pl, p: rows.filter((x) => platN.get(x.proyecto_id) === pl).reduce((s, x) => s + x.presupuesto, 0), e: rows.filter((x) => platN.get(x.proyecto_id) === pl).reduce((s, x) => s + x.ejecutado, 0) })).filter((x) => x.p || x.e);
-      cuerpo.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Flujo de caja · presupuesto vs. ejecutado</h3><div class="sub">${filtros.anio ? `Año ${filtros.anio}` : 'Todos los años'} · ejecutado ${C.money(totE)} de ${C.money(totP)} (${totP ? Math.round((totE / totP) * 100) : 0}%)</div><div data-g1></div></div>
+      cuerpo.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Flujo de caja · presupuesto vs. ejecutado</h3><div class="sub">${filtros.anio.length ? `${filtros.anio.length > 1 ? 'Años' : 'Año'} ${[...filtros.anio].sort().join(', ')}` : 'Todos los años'} · ejecutado ${C.money(totE)} de ${C.money(totP)} (${totP ? Math.round((totE / totP) * 100) : 0}%)</div><div data-g1></div></div>
           <div class="dv-p"><h3>Acumulado</h3><div class="sub">Cómo avanza el gasto frente a lo aprobado</div><div data-g2></div></div></div>
         <div class="dv-g"><div class="dv-p"><h3>Ejecutado por tipo de inversión</h3><div class="sub">CAPEX · GCAPEX · OPEX</div><div data-g3></div></div>
           <div class="dv-p"><h3>Presupuesto por tipo de inversión</h3><div class="sub">Lo aprobado en cada periodo</div><div data-g4></div></div></div>
