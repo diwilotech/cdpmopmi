@@ -50,10 +50,28 @@
       const porPM = grupo((r) => (r.pms.length ? r.pms.map((p) => p.id) : ['']));
       const dist = (campo) => { const m = new Map(); for (const r of todos) { const k = r[campo] || 'Sin dato'; m.set(k, (m.get(k) || 0) + 1); } return [...m].map(([nombre, valor]) => ({ nombre, valor })); };
       if (!todos.length) { cuerpo.innerHTML = '<div data-v></div>'; return V.vacio(cuerpo.querySelector('[data-v]'), { icono: 'bi-graph-up', titulo: 'Sin proyectos con estos filtros', texto: 'Cambia el año, el PM o la plataforma.' }); }
-      cuerpo.innerHTML = `<div class="pe-g3"><div class="dv-p"><h3>Desempeño por plataforma</h3><div class="sub">Método, costo y tiempo (promedio de sus proyectos)</div><div data-g1></div></div>
-          <div class="dv-p"><h3>Desempeño global por plataforma</h3><div class="sub">Calificación ponderada de sus proyectos</div><div data-g2></div></div>
-          <div class="dv-p"><h3>Calificación por plataforma</h3><div class="sub">Global y proyectos calificados</div>
-            <table class="table table-sm mb-0" data-dt="off"><thead><tr><th>Plataforma</th><th class="text-end">Global</th><th class="text-end">Proyectos</th></tr></thead><tbody>${porPlat.map((x) => `<tr><td>${esc(x.k)}</td><td class="text-end fw-semibold ${tono(x.global)}">${pct(x.global)}</td><td class="text-end">${x.n}</td></tr>`).join('')}</tbody></table></div></div>
+      const ACT = ['ideacion', 'factibilidad', 'desarrollo', 'escalamiento', 'cierre'];
+      const fichaPlat = porPlat.map((x) => {
+        const rs = todos.filter((r) => (r.plataforma || 'Sin plataforma') === x.k), ms = rs.filter((r) => r.medible && r.global != null);
+        const bac = rs.reduce((t, r) => t + (r.bac || 0), 0), ac = rs.reduce((t, r) => t + (r.ac || 0), 0);
+        const mejor = ms.slice().sort((p, q) => q.global - p.global)[0], peor = ms.length > 1 ? ms.slice().sort((p, q) => p.global - q.global)[0] : null;
+        return { ...x, total: rs.length, act: rs.filter((r) => ACT.includes(r.estado_flujo)).length, ter: rs.filter((r) => r.estado_flujo === 'terminado').length, bor: rs.filter((r) => r.estado_flujo === 'borrador').length,
+          bac, ac, avance: prom(rs.filter((r) => ACT.includes(r.estado_flujo)).map((r) => r.avance)), altos: rs.reduce((t, r) => t + (r.riesgos_altos || 0), 0), sobre: rs.filter((r) => r.sobrecosto).length,
+          pms: [...new Map(rs.flatMap((r) => r.pms).map((p) => [p.id, p])).values()], mejor, peor };
+      });
+      const barra = (v) => `<div class="progress mt-1" style="height:6px"><div class="progress-bar ${v == null ? '' : v >= 90 ? 'bg-success' : v >= 70 ? 'bg-warning' : 'bg-danger'}" style="width:${v || 0}%"></div></div>`;
+      cuerpo.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Desempeño por plataforma</h3><div class="sub">Método, costo y tiempo (promedio de sus proyectos)</div><div data-g1></div></div>
+          <div class="dv-p"><h3>Desempeño global por plataforma</h3><div class="sub">Calificación ponderada de sus proyectos</div><div data-g2></div></div></div>
+        <div class="dw-card p-0 mb-3"><div class="px-3 py-2 border-bottom"><b>Calificación por plataforma</b> <span class="small text-body-secondary">portafolio, dinero, avance, riesgos y mejores proyectos de cada una</span></div>
+          <div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr><th>Plataforma</th><th>Proyectos</th><th>Presupuesto<div class="small fw-normal text-body-secondary">Ejecutado</div></th><th>Avance activos</th><th>Método · Costo · Tiempo</th><th>Riesgos</th><th>Mejor / por mejorar</th><th style="min-width:120px">Global</th></tr></thead>
+          <tbody>${fichaPlat.map((x) => `<tr><td><div class="fw-semibold">${esc(x.k)}</div><div class="d-flex flex-wrap gap-1 mt-1">${x.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || p.nombre.slice(0, 3).toUpperCase())}</span>`).join('')}</div></td>
+            <td class="small text-nowrap"><b>${x.total}</b> en total · ${x.n} calificados<div class="text-body-secondary">${x.act} en desarrollo · ${x.ter} terminados${x.bor ? ` · ${x.bor} borrador` : ''}</div></td>
+            <td class="small text-nowrap"><b>${C.money(x.bac)}</b><div class="text-body-secondary">${C.money(x.ac)} (${x.bac ? Math.round((x.ac / x.bac) * 100) : 0}%)</div></td>
+            <td class="small">${pct(x.avance)}${x.avance != null ? barra(x.avance) : ''}</td>
+            <td class="small text-nowrap">M <b class="${tono(x.metodo)}">${pct(x.metodo)}</b> · C <b class="${tono(x.costo)}">${pct(x.costo)}</b> · T <b class="${tono(x.tiempo)}">${pct(x.tiempo)}</b></td>
+            <td class="small text-nowrap">${x.altos ? `<span class="text-danger fw-semibold">${x.altos} alto(s)</span>` : '<span class="text-success">Sin altos</span>'}${x.sobre ? `<div class="text-warning-emphasis">${x.sobre} con sobrecosto</div>` : ''}</td>
+            <td class="small">${x.mejor ? `<div><i class="bi bi-trophy text-success me-1"></i><a href="/staff/proyectos.html#p=${x.mejor.id}" class="text-decoration-none">${esc(x.mejor.nombre)}</a> <b>${pct(x.mejor.global)}</b></div>` : '—'}${x.peor ? `<div><i class="bi bi-arrow-down-circle text-danger me-1"></i><a href="/staff/proyectos.html#p=${x.peor.id}" class="text-decoration-none">${esc(x.peor.nombre)}</a> <b>${pct(x.peor.global)}</b></div>` : ''}</td>
+            <td><span class="fs-5 fw-bold ${tono(x.global)}">${pct(x.global)}</span>${barra(x.global)}</td></tr>`).join('')}</tbody></table></div></div>
         <div class="dv-p mb-3"><h3>Desempeño por PM</h3><div class="sub">Método, costo, tiempo y calificación de los proyectos de cada PM</div><div data-g3></div>
           <table class="table table-sm mb-0 mt-2" data-dt="off"><thead><tr><th>Iniciales</th><th>PM</th><th class="text-end">Proyectos calificados</th><th class="text-end">Calificación del PM</th></tr></thead><tbody>${porPM.map((x) => `<tr><td><span class="badge text-bg-secondary">${esc(pmInfo.get(x.k).ini)}</span></td><td>${esc(pmInfo.get(x.k).nombre)}</td><td class="text-end">${x.n}</td><td class="text-end fw-semibold ${tono(x.global)}">${pct(x.global)}</td></tr>`).join('')}</tbody></table>
           <div class="small text-body-secondary mt-2"><i class="bi bi-info-circle me-1"></i>La calificación de cada proyecto pondera método, costo y tiempo con lo que se escogió al crearlo (p. ej. Tiempo 30 % · Costo 30 % · Método 40 %); la del PM es el promedio de sus proyectos. Los proyectos con «Ninguno» no se califican.</div></div>
