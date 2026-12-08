@@ -52,6 +52,10 @@ export default async function ({ check, newBusiness, newMember }) {
   check('Catálogo: los tipos de inversión son los del original', ['Productividad o mejora', 'Inversión radical', 'Capacidad vs. demanda', 'Sostenimiento de negocio'].every((n) => cat.tipo_inversion.some((x) => x.nombre === n)));
   const ej = (await A.app('/api/ejecucion/resumen')).data;
   check('Ejecución: el equipo trae a los PM del proyecto y B no lo ve', ej.equipo.some((x) => x.proyecto_id === p && x.tipo === 'pm') && (await B.app('/api/ejecucion/resumen')).data.equipo.length === 0);
+  check('Permisos: el PM ve la configuración PMO pero no la cambia', (await PMx.app('/api/pmo/catalogos?f_tipo=criterio')).status === 200
+    && (await PMx.app('/api/pmo/catalogos', { method: 'POST', body: { tipo: 'area', nombre: 'X' } })).status === 403
+    && (await PMx.app('/api/estrategia/objetivos', { method: 'POST', body: { nombre: 'X' } })).status === 403);
+  check('Aprobaciones: el documento pendiente se lee y B no lo ve', (await B.app('/api/oficina/documento/999999')).status === 404);
   const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
   check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));
 }

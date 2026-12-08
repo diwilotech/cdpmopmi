@@ -66,7 +66,7 @@
       "icono": "bi-speedometer2",
       "menu": {
         "ruta": "/staff/desempeno.html",
-        "orden": 12
+        "orden": 14
       },
       "permisos": {
         "ver": "staff",
@@ -85,7 +85,7 @@
       "icono": "bi-cash-coin",
       "menu": {
         "ruta": "/staff/costos.html",
-        "orden": 14
+        "orden": 16
       },
       "permisos": {
         "ver": "staff",
@@ -104,7 +104,7 @@
       "icono": "bi-bullseye",
       "menu": {
         "ruta": "/staff/estrategia.html",
-        "orden": 20
+        "orden": 8
       },
       "permisos": {
         "ver": "staff",
@@ -199,11 +199,11 @@
     },
     {
       "id": "ejecucion",
-      "nombre": "Ejecución",
-      "icono": "bi-play-circle",
+      "nombre": "Seguimiento de proyectos",
+      "icono": "bi-activity",
       "menu": {
         "ruta": "/staff/ejecucion.html",
-        "orden": 40
+        "orden": 12
       },
       "permisos": {
         "ver": "staff",
@@ -246,7 +246,8 @@
       "icono": "bi-speedometer2",
       "menu": {
         "ruta": "/staff/control.html",
-        "orden": 50
+        "orden": 50,
+        "oculto": true
       },
       "permisos": {
         "ver": "staff",
@@ -302,7 +303,8 @@
       "icono": "bi-flag",
       "menu": {
         "ruta": "/staff/cierre.html",
-        "orden": 60
+        "orden": 60,
+        "oculto": true
       },
       "permisos": {
         "ver": "staff",
@@ -348,7 +350,7 @@
       "icono": "bi-building-check",
       "menu": {
         "ruta": "/staff/oficina.html",
-        "orden": 65
+        "orden": 20
       },
       "permisos": {
         "ver": "staff",
@@ -404,7 +406,8 @@
       "icono": "bi-journal-richtext",
       "menu": {
         "ruta": "/staff/documentos.html",
-        "orden": 70
+        "orden": 70,
+        "oculto": true
       },
       "permisos": {
         "ver": "staff",
@@ -446,10 +449,11 @@
       "icono": "bi-sliders",
       "menu": {
         "ruta": "/staff/pmo.html",
-        "orden": 80
+        "orden": 80,
+        "oculto": true
       },
       "permisos": {
-        "ver": "admin",
+        "ver": "staff",
         "configurar": "admin"
       },
       "widgets": [],

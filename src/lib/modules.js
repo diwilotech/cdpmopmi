@@ -53,10 +53,11 @@ export async function activeModuleIds(env, businessId) {
 }
 
 // Lo que el personal NO ve mientras no se le asigne (propietario y administradores ven todo).
-export const STAFF_SIN_ACCESO = ['pmo'];
+// «pmo» (configuración) siempre se puede leer: la muestra Dirección estratégica; cambiarla exige propietario o admin.
+export const STAFF_SIN_ACCESO = [];
 export const parseModulos = (raw) => { try { const a = JSON.parse(raw); return Array.isArray(a) ? a : null; } catch { return null; } };
 // ¿Esta persona puede abrir el módulo? `modulos` = lista elegida para ella (null = la de su rol).
-export const moduleAllowed = (role, modulos, id) => role !== 'staff' || id === 'proyectos' || BASE_CENTRALES.includes(id) || (modulos ? modulos.includes(id) : !STAFF_SIN_ACCESO.includes(id));
+export const moduleAllowed = (role, modulos, id) => role !== 'staff' || id === 'proyectos' || id === 'pmo' || BASE_CENTRALES.includes(id) || (modulos ? modulos.includes(id) : !STAFF_SIN_ACCESO.includes(id));
 // Módulos que se le pueden dar o quitar al personal (los que el personal puede ver por su rol).
 export async function assignableModules(env) {
   return (await allModules(env)).filter((m) => (m.permisos?.ver || 'staff') === 'staff' && m.id !== 'proyectos' && !BASE_CENTRALES.includes(m.id));

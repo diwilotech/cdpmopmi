@@ -66,6 +66,13 @@ export function routes(r) {
     const por = Object.fromEntries(TIPOS_APROBACION.map((t) => [t, items.filter((x) => x.tipo === t).length]));
     return json({ items, por_tipo: por, puede_aprobar: await puedeAprobar(c), rol: esManager(c) ? c.role : await rolPmo(c) });
   });
+  // Documento en revisión para leerlo desde la Central de aprobaciones
+  r.get('/api/oficina/documento/:id', `tenant:${MOD}`, async (c) => {
+    const d = await one(c.env, 'SELECT id, titulo, carpeta, autor, bloques, proyecto_id FROM pm_documentos WHERE id = ? AND business_id = ?', Number(c.params.id) || 0, c.businessId);
+    if (!d) throw new HttpError(404, 'Documento no encontrado');
+    let bloques = []; try { bloques = JSON.parse(d.bloques || '[]'); } catch { /* vacío */ }
+    return json({ ...d, bloques });
+  });
   r.post('/api/oficina/decidir', `tenant:${MOD}`, async (c) => {
     const b = await readJson(c.req);
     return json(await decidir(c, b.tipo, b.id, b));

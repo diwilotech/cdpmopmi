@@ -104,7 +104,9 @@ DW.ready.then(async (me) => {
         ${huerfanos.length || sinNada.length ? `<div class="pe-port" style="border-style:dashed;border-color:var(--bs-border-color);background:none"><div class="top"><i class="bi bi-inbox ic text-body-secondary"></i><div><h3 class="h6 mb-0">Sin portafolio</h3><div class="pe-mini">Programas y proyectos que aún no están en ningún portafolio</div></div></div>
           <div class="bd">${huerfanos.map(programa).join('')}${sinNada.length ? `<div class="pe-prog" style="border-left-color:#94a3b8"><h4 class="mb-1">Proyectos sueltos</h4>${sinNada.map(proyLink).join('')}</div>` : ''}</div></div>` : ''}</section>
 
-      <section class="pe-sec"><div class="hd"><span class="n">3</span><h2>Priorización</h2><p>Califica cada proyecto de 0 a 5 en los criterios; el puntaje ponderado (0–100) los ordena.</p></div><div data-prio></div></section>`;
+      <section class="pe-sec"><div class="hd"><span class="n">3</span><h2>Priorización</h2><p>Califica cada proyecto de 0 a 5 en los criterios; el puntaje ponderado (0–100) los ordena.</p></div><div data-prio></div></section>
+
+      <section class="pe-sec"><div class="hd"><span class="n">4</span><h2>Configuración de la PMO</h2><p>Metodología, criterios de priorización y catálogos. ${RO ? 'Solo la PMO (propietario y administradores) la cambia; tú puedes consultarla.' : 'Solo la PMO la cambia; los PM la ven.'}</p></div><div data-cfg></div></section>`;
 
     view.querySelector('[data-no]')?.addEventListener('click', () => formObjetivo(null));
     view.querySelector('[data-npf]')?.addEventListener('click', () => formPortafolio(null));
@@ -114,12 +116,13 @@ DW.ready.then(async (me) => {
       view.querySelectorAll('[data-np]').forEach((b) => b.addEventListener('click', () => formPortafolio(null, { tipo: 'programa', padre: Number(b.dataset.np) })));
     }
     priorizacion(view.querySelector('[data-prio]'));
+    PMConfig.montar(view.querySelector('[data-cfg]'), me, { onChanged: () => pintar() });
   }
 
   function priorizacion(el) {
     const crit = t.criterios.filter((c) => c.activo);
-    el.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Ranking de priorización</h3><div class="sub">Puntaje ponderado 0–100 con los criterios de Configuración PMO</div><div data-r></div></div>
-      <div class="dv-p"><h3>Criterios y pesos</h3><div class="sub">Se editan en Configuración PMO</div>${crit.map((c) => `<div class="d-flex small mb-1"><span class="flex-grow-1">${esc(c.nombre)}</span><b>${c.peso || 0}%</b></div>`).join('') || '<p class="small">Sin criterios.</p>'}</div></div>
+    el.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Ranking de priorización</h3><div class="sub">Puntaje ponderado 0–100 con los criterios de la sección 4</div><div data-r></div></div>
+      <div class="dv-p"><h3>Criterios y pesos</h3><div class="sub">Se editan en la sección 4</div>${crit.map((c) => `<div class="d-flex small mb-1"><span class="flex-grow-1">${esc(c.nombre)}</span><b>${c.peso || 0}%</b></div>`).join('') || '<p class="small">Sin criterios.</p>'}</div></div>
       <div class="dw-card p-0 p-md-2"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr><th>Proyecto</th><th>Estado</th><th>Presupuesto</th>${crit.map((c) => `<th class="small">${esc(c.nombre)}</th>`).join('')}<th>Puntaje</th><th></th></tr></thead>
       <tbody>${t.ranking.map((p) => `<tr data-id="${p.id}"><td data-label="Proyecto" class="dw-td-main"><a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none"><b>${esc(p.codigo)}</b></a> ${esc(p.nombre)}</td><td data-label="Estado">${PM.estado(p.estado)}</td><td data-label="Presupuesto">${PM.money(p.presupuesto)}</td>
         ${crit.map((c) => `<td data-label="${esc(c.nombre)}">${RO ? (p.puntajes[c.id] ?? '—') : `<select class="form-select form-select-sm" data-c="${c.id}" style="width:70px">${['', 0, 1, 2, 3, 4, 5].map((v) => `<option ${String(p.puntajes[c.id] ?? '') === String(v) ? 'selected' : ''}>${v}</option>`).join('')}</select>`}</td>`).join('')}

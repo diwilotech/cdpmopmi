@@ -12,7 +12,7 @@ DW.ready.then(async (me) => {
   const DESC_PMO = { apoyo: 'Da plantillas, buenas prácticas, capacitación y lecciones aprendidas. Los proyectos deciden si las usan. Control bajo.',
     control: 'Apoya y además exige cumplimiento: metodología, informes, revisiones de fase y auditorías. Control medio (el más común).',
     directiva: 'Dirige los proyectos: los PM dependen de la PMO y le reportan. Control alto, típico de sectores regulados.' };
-  let modo = new URLSearchParams(location.hash.slice(1)).get('v') || 'aprobaciones', filtro = '';
+  let modo = new URLSearchParams(location.hash.slice(1)).get('v') || 'aprobaciones';
 
   C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['ordenes', 'Órdenes internas'], ['personas', 'Personas y roles'], ['tipo', 'Tipo de PMO'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
 
@@ -29,66 +29,137 @@ DW.ready.then(async (me) => {
   }
 
   // ---------- central de aprobaciones ----------
+  // Proyectos con algo por decidir (mismos filtros de Proyectos); al abrir uno, un modal con cada elemento: se lee ahí y se aprueba o rechaza.
+  const GRUPOS = [['borrador', 'Borrador', 'bi-pencil-square', 'dark'], ['activos', 'Activos', 'bi-play-circle', 'primary'], ['pausa', 'Pausa', 'bi-pause-circle', 'warning'], ['cancelado', 'Cancelado', 'bi-x-circle', 'danger'], ['terminado', 'Terminado', 'bi-check-circle', 'success']];
+  const TONO = { borrador: 'secondary', ideacion: 'info', factibilidad: 'primary', desarrollo: 'primary', escalamiento: 'primary', cierre: 'primary', pausa: 'warning', cancelado: 'danger', terminado: 'success' };
+  const grupoDe = (e) => (['borrador', 'pausa', 'cancelado', 'terminado'].includes(e) ? e : 'activos');
+  const ini = (n) => String(n || '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+  const fA = JSON.parse(sessionStorage.getItem('pm_aprob') || 'null') || { grupos: [], pm: '', plat: '', anio: '', q: '' };
+  let A = null; // { d: pendientes, L: listado }
+
   async function aprobaciones() {
-    const d = await api('/api/oficina/pendientes');
-    const puede = d.puede_aprobar && !RO;
-    const items = d.items.filter((x) => !filtro || x.tipo === filtro);
-    view.innerHTML = `${!d.puede_aprobar ? '<div class="alert alert-light small"><i class="bi bi-info-circle me-1"></i>Puedes ver lo que está pendiente. Deciden el propietario, los administradores y los roles de dirección de la PMO (sponsor, comité directivo, director de la PMO, gerente de portafolio o de programa).</div>' : ''}
+    const [d, L] = await Promise.all([api('/api/oficina/pendientes'), api('/api/proyectos/listado')]);
+    A = { d, L };
+    view.innerHTML = `${!d.puede_aprobar ? '<div class="alert alert-light small"><i class="bi bi-info-circle me-1"></i>Puedes ver lo que está pendiente. Deciden el propietario, los administradores y los roles de dirección de la PMO.</div>' : ''}
       <div data-k></div>
-      <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><div class="d-flex flex-wrap gap-1"><button class="btn btn-sm ${!filtro ? 'btn-primary' : 'btn-outline-secondary'}" data-f="">Todo · ${d.items.length}</button>${Object.entries(TIPOS).map(([k, [l, ic]]) => `<button class="btn btn-sm ${filtro === k ? 'btn-primary' : 'btn-outline-secondary'}" data-f="${k}" ${d.por_tipo[k] ? '' : 'disabled'}><i class="bi ${ic} me-1"></i>${l} · ${d.por_tipo[k]}</button>`).join('')}</div>
-        ${puede && items.length ? '<div class="ms-auto d-flex gap-2 align-items-center"><label class="small"><input type="checkbox" class="form-check-input me-1" data-todos>Todos</label><button class="btn btn-sm btn-success" data-masivo="aprobado" disabled><i class="bi bi-check2-all me-1"></i>Aprobar seleccionados</button></div>' : ''}</div>
+      <div class="dw-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-center">
+        <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Estado del proyecto">${GRUPOS.map(([k, l, i, t]) => `<button type="button" class="btn btn-outline-${t}" data-g="${k}"><i class="bi ${i} me-1"></i>${l} <span class="badge rounded-pill text-bg-light ms-1" data-n="${k}"></span></button>`).join('')}</div>
+        <div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text"><i class="bi bi-person me-1"></i>PM</span><select class="form-select" data-f="pm"><option value="">Todos los PMs</option>${L.filtros.pms.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('')}</select></div>
+        <div class="input-group input-group-sm" style="max-width:240px"><span class="input-group-text"><i class="bi bi-diagram-3 me-1"></i>Plataforma</span><select class="form-select" data-f="plat"><option value="">Todas</option>${L.filtros.plataformas.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></div>
+        <div class="input-group input-group-sm" style="max-width:170px"><span class="input-group-text"><i class="bi bi-calendar me-1"></i>Año</span><select class="form-select" data-f="anio"><option value="">Todos</option>${L.filtros.anios.map((a) => `<option>${a}</option>`).join('')}</select></div>
+        <div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text"><i class="bi bi-search"></i></span><input class="form-control" data-f="q" placeholder="Buscar proyecto" aria-label="Buscar proyecto"></div>
+      </div></div>
       <div data-lista></div>`;
     V.kpis(view.querySelector('[data-k]'), [
       { titulo: 'Esperan decisión', valor: String(d.items.length), detalle: d.puede_aprobar ? 'Tú puedes decidirlos' : 'Los decide la dirección de la PMO', icono: 'bi-inbox', tono: d.items.length ? 'aviso' : 'ok' },
-      { titulo: 'Órdenes por aprobar', valor: String(d.por_tipo.orden), detalle: PM.money(d.items.filter((x) => x.tipo === 'orden').reduce((s, x) => s + (x.monto || 0), 0)), icono: 'bi-clipboard2-check' },
-      { titulo: 'Cambios por decidir', valor: String(d.por_tipo.cambio), detalle: `${PM.money(d.items.filter((x) => x.tipo === 'cambio').reduce((s, x) => s + (x.impacto_costo || 0), 0))} de impacto`, icono: 'bi-arrow-left-right' },
-      { titulo: 'Proyectos y cierres', valor: String(d.por_tipo.proyecto + d.por_tipo.cierre), detalle: `${d.por_tipo.proyecto} propuestas · ${d.por_tipo.cierre} cierres`, icono: 'bi-kanban' }]);
-    const lst = view.querySelector('[data-lista]');
-    if (!items.length) return V.vacio(lst, { icono: 'bi-check2-circle', titulo: 'Nada pendiente', texto: 'Cuando un PM envíe una orden, un cambio, un entregable, un documento o un acta de cierre, aparecerá aquí para decidir.' });
-    lst.innerHTML = items.map((x) => `<div class="dw-card mb-2 d-flex flex-wrap gap-3 align-items-start" data-it="${x.tipo}:${x.id}">
-      ${puede ? `<input type="checkbox" class="form-check-input mt-1" data-sel aria-label="Seleccionar">` : ''}
-      <i class="bi ${TIPOS[x.tipo][1]} fs-4" style="color:var(--dw-p)"></i>
-      <div class="flex-grow-1 min-w-0" style="min-width:220px"><div class="small text-body-secondary">${TIPOS[x.tipo][2]}${x.codigo ? ` · <a href="/staff/proyectos.html#p=${x.proyecto_id}" class="text-decoration-none">${esc(x.codigo)}</a>` : ' · PMO'}${x.fecha ? ` · ${C.day(x.fecha)}` : ''}${x.por ? ` · pide ${esc(x.por)}` : ''}</div>
-        <div class="fw-semibold">${esc(x.titulo)}</div><div class="small text-body-secondary">${esc(x.detalle || '')}</div></div>
-      ${x.monto ? `<div class="text-end"><div class="small text-body-secondary">${x.tipo === 'cambio' ? 'Impacto' : 'Monto'}</div><b>${PM.money(x.monto)}</b></div>` : ''}
-      <div class="d-flex flex-wrap gap-1"><button class="btn btn-sm btn-outline-secondary" data-ver title="Ver el detalle"><i class="bi bi-eye"></i></button>${x.archivo ? `<a class="btn btn-sm btn-outline-secondary" href="${x.archivo}" target="_blank" rel="noopener" title="Abrir el documento"><i class="bi bi-paperclip"></i></a>` : ''}
-        ${puede ? '<button class="btn btn-sm btn-success" data-d="aprobado"><i class="bi bi-check2 me-1"></i>Aprobar</button><button class="btn btn-sm btn-outline-danger" data-d="rechazado">Rechazar</button>' : ''}</div></div>`).join('');
-    const masivo = view.querySelector('[data-masivo]');
-    const sel = () => [...lst.querySelectorAll('[data-sel]:checked')].map((c) => { const [tipo, id] = c.closest('[data-it]').dataset.it.split(':'); return { tipo, id: Number(id) }; });
-    view.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filtro = b.dataset.f; aprobaciones(); });
-    view.querySelector('[data-todos]')?.addEventListener('change', (e) => { lst.querySelectorAll('[data-sel]').forEach((c) => { c.checked = e.target.checked; }); masivo.disabled = !sel().length; });
-    lst.addEventListener('change', (e) => { if (e.target.matches('[data-sel]')) masivo.disabled = !sel().length; });
-    masivo?.addEventListener('click', async () => {
-      const s = sel(); if (!s.length) return;
-      if (!(await window.App.confirm({ title: `¿Aprobar ${s.length} elemento(s)?`, text: 'Cada decisión queda en el historial del proyecto y en la bitácora.', ok: 'Aprobar', danger: false }))) return;
-      try { const r = await api('/api/oficina/decidir-varios', { method: 'POST', body: { items: s, decision: 'aprobado' } }); const mal = r.resultados.filter((x) => !x.ok); toast(`${r.hechos} aprobado(s)${mal.length ? ` · ${mal.length} no: ${mal[0].error}` : ''}`, !mal.length); aprobaciones(); } catch (x) { toast(x.message, false); }
-    });
-    lst.addEventListener('click', (e) => {
+      { titulo: 'Proyectos con pendientes', valor: String(new Set(d.items.map((x) => x.proyecto_id || 0)).size), detalle: 'Ábrelos para revisar', icono: 'bi-kanban' },
+      { titulo: 'Órdenes y solicitudes', valor: String(d.por_tipo.orden + d.por_tipo.solicitud), detalle: PM.money(d.items.filter((x) => ['orden', 'solicitud'].includes(x.tipo)).reduce((s, x) => s + (x.monto || 0), 0)), icono: 'bi-clipboard2-check' },
+      { titulo: 'Cambios, entregables y documentos', valor: String(d.por_tipo.cambio + d.por_tipo.entregable + d.por_tipo.documento), detalle: `${d.por_tipo.cierre} cierres · ${d.por_tipo.proyecto} propuestas`, icono: 'bi-file-earmark-check' }]);
+    view.querySelectorAll('[data-f]').forEach((el) => { el.value = fA[el.dataset.f] || ''; el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { fA[el.dataset.f] = el.value; lista(); }); });
+    view.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { fA.grupos = fA.grupos.includes(b.dataset.g) ? fA.grupos.filter((x) => x !== b.dataset.g) : [...fA.grupos, b.dataset.g]; lista(); });
+    lista();
+  }
+
+  function lista() {
+    const { d, L } = A, lst = view.querySelector('[data-lista]');
+    if (!lst) return;
+    sessionStorage.setItem('pm_aprob', JSON.stringify(fA));
+    view.querySelectorAll('[data-g]').forEach((b) => { const on = fA.grupos.includes(b.dataset.g); b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    const P = new Map(L.rows.map((r) => [r.id, r]));
+    const por = new Map();
+    for (const x of d.items) { const k = P.has(x.proyecto_id) ? x.proyecto_id : 0; if (!por.has(k)) por.set(k, []); por.get(k).push(x); }
+    const q = (fA.q || '').toLowerCase();
+    const pasa = (r) => (!fA.pm || r.pms.some((p) => p.id === fA.pm)) && (!fA.plat || String(r.plataforma_id) === fA.plat) && (!fA.anio || String(r.anio) === fA.anio) && (!q || `${r.codigo} ${r.nombre}`.toLowerCase().includes(q));
+    const base = [...por.keys()].filter((k) => k && pasa(P.get(k)));
+    for (const [k] of GRUPOS) view.querySelector(`[data-n="${k}"]`).textContent = base.filter((id) => grupoDe(P.get(id).estado_flujo) === k).length;
+    const ids = base.filter((id) => !fA.grupos.length || fA.grupos.includes(grupoDe(P.get(id).estado_flujo)));
+    const sinProy = por.has(0) && !fA.pm && !fA.plat && !fA.anio && !q && !fA.grupos.length;
+    if (!ids.length && !sinProy) return V.vacio(lst, { icono: 'bi-check2-circle', titulo: d.items.length ? 'Ningún proyecto con pendientes en estos filtros' : 'Nada pendiente', texto: 'Cuando un PM envíe una orden, un cambio, un entregable, un documento o un acta de cierre, su proyecto aparecerá aquí.' });
+    const fila = (id, r) => {
+      const its = por.get(id), viejo = its.map((x) => x.fecha).filter(Boolean).sort()[0];
+      const chips = Object.keys(TIPOS).filter((t) => its.some((x) => x.tipo === t)).map((t) => `<span class="badge rounded-pill text-bg-light border me-1" title="${TIPOS[t][0]}"><i class="bi ${TIPOS[t][1]} me-1"></i>${its.filter((x) => x.tipo === t).length} ${TIPOS[t][0].toLowerCase()}</span>`).join('');
+      const monto = its.reduce((s, x) => s + (x.monto || 0), 0);
+      return `<tr data-pid="${id}" style="cursor:pointer"><td>${r ? `<b>${esc(r.codigo)}</b> <span class="small">${esc(r.nombre)}</span>` : '<span class="text-body-secondary">Sin proyecto (documentos generales)</span>'}</td>
+        <td>${esc(r?.plataforma || '—')}</td><td>${r ? (r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(ini(p.nombre))}</span>`).join(' ') || '—') : '—'}</td>
+        <td>${r ? `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(L.estados[r.estado_flujo])}</span>` : ''}</td>
+        <td>${chips}</td><td class="text-end" data-order="${its.length}"><b>${its.length}</b></td><td class="text-end" data-order="${monto}">${monto ? PM.money(monto) : '—'}</td><td class="small text-nowrap">${esc(viejo || '—')}</td>
+        <td><button class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-eye me-1"></i>Revisar</button></td></tr>`;
+    };
+    lst.innerHTML = `<div class="dw-card p-0"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0"><thead><tr><th>Proyecto</th><th>Plataforma</th><th>PM</th><th>Estado</th><th>Qué espera decisión</th><th class="text-end">Total</th><th class="text-end">Monto</th><th>Desde</th><th></th></tr></thead>
+      <tbody>${ids.sort((a, b) => por.get(b).length - por.get(a).length).map((id) => fila(id, P.get(id))).join('')}${sinProy ? fila(0, null) : ''}</tbody></table></div></div>`;
+    lst.querySelector('tbody').onclick = (e) => { const tr = e.target.closest('[data-pid]'); if (tr) revisar(Number(tr.dataset.pid)); };
+  }
+
+  // Modal del proyecto: cada pendiente con su contenido, abrir el documento y decidir ahí mismo
+  function revisar(pid) {
+    const { d, L } = A, r = L.rows.find((x) => x.id === pid);
+    const its = () => A.d.items.filter((x) => (pid ? x.proyecto_id === pid : !L.rows.some((y) => y.id === x.proyecto_id)));
+    const puede = d.puede_aprobar && !RO;
+    const { el, m } = modal(`<div class="modal-header border-0 pb-0"><div class="min-w-0"><div class="small text-body-secondary">${r ? `${esc(r.plataforma || 'Sin plataforma')} · PM ${esc(r.pms.map((p) => p.nombre).join(', ') || '—')}` : 'Documentos generales'}</div>
+        <h2 class="modal-title h5 mb-0">${r ? `${esc(r.codigo)} · ${esc(r.nombre)}` : 'Sin proyecto'}</h2>${r ? `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(L.estados[r.estado_flujo])}</span> <a class="small ms-2" href="/staff/proyectos.html#p=${pid}">Abrir la ficha del proyecto</a>` : ''}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body" data-items></div>`, { size: 'modal-xl modal-dialog-scrollable' });
+    const host = el.querySelector('[data-items]');
+    const pintarItems = () => {
+      const xs = its();
+      if (!xs.length) { m.hide(); return; }
+      host.innerHTML = xs.map((x) => `<div class="dw-card mb-2" data-it="${x.tipo}:${x.id}">
+        <div class="d-flex flex-wrap gap-3 align-items-start">
+          <i class="bi ${TIPOS[x.tipo][1]} fs-4" style="color:var(--dw-p)"></i>
+          <div class="flex-grow-1" style="min-width:220px"><span class="badge text-bg-light border">${TIPOS[x.tipo][2]}</span>${x.fecha ? ` <span class="small text-body-secondary">· ${esc(x.fecha)}</span>` : ''}
+            <div class="fw-semibold mt-1">${esc(x.titulo)}</div><div class="small text-body-secondary" style="white-space:pre-line">${esc(x.detalle || '')}</div></div>
+          ${x.monto ? `<div class="text-end"><div class="small text-body-secondary">${x.tipo === 'cambio' ? 'Impacto' : 'Monto'}</div><b>${PM.money(x.monto)}</b></div>` : ''}
+          <div class="d-flex flex-wrap gap-1">
+            ${x.tipo === 'documento' ? '<button class="btn btn-sm btn-outline-primary" data-leer><i class="bi bi-file-text me-1"></i>Leer documento</button>' : ''}
+            ${x.archivo ? `<a class="btn btn-sm btn-outline-primary" href="${x.archivo}" target="_blank" rel="noopener"><i class="bi bi-paperclip me-1"></i>Abrir archivo</a>` : ''}
+            ${['orden', 'cambio', 'entregable', 'solicitud', 'proyecto', 'cierre'].includes(x.tipo) ? '<button class="btn btn-sm btn-outline-secondary" data-ver><i class="bi bi-box-arrow-up-right me-1"></i>Ver en el proyecto</button>' : ''}
+            ${puede ? '<button class="btn btn-sm btn-success" data-d="aprobado"><i class="bi bi-check2 me-1"></i>Aprobar</button><button class="btn btn-sm btn-outline-danger" data-d="rechazado">Rechazar</button>' : ''}</div>
+        </div>
+        <div data-doc hidden class="mt-2 doc-fondo rounded" style="max-height:60vh;overflow:auto"></div>
+        <form data-dec hidden class="mt-2 border-top pt-2"></form></div>`).join('');
+    };
+    pintarItems();
+    host.addEventListener('click', async (e) => {
       const card = e.target.closest('[data-it]'); if (!card) return;
-      const [tipo, id] = card.dataset.it.split(':'); const x = items.find((y) => y.tipo === tipo && String(y.id) === id);
-      if (e.target.closest('[data-ver]')) return ver(x);
-      const b = e.target.closest('[data-d]'); if (b) decidir(x, b.dataset.d);
+      const [tipo, id] = card.dataset.it.split(':'); const x = A.d.items.find((y) => y.tipo === tipo && String(y.id) === id); if (!x) return;
+      if (e.target.closest('[data-ver]')) { m.hide(); return ver(x); }
+      if (e.target.closest('[data-leer]')) {
+        const box = card.querySelector('[data-doc]');
+        if (!box.hidden) { box.hidden = true; return; }
+        box.hidden = false; box.innerHTML = '<div class="p-3 text-body-secondary">Cargando…</div>';
+        try {
+          await PMDocs.asegurar();
+          const doc = await api(`/api/oficina/documento/${x.id}`);
+          box.innerHTML = `<div class="doc-papel" data-papel>${window.PMDoc.html(doc.bloques)}</div>`;
+          box.querySelector('[data-papel]').addEventListener('click', (ev) => window.PMDoc.click(ev, (i) => doc.bloques[+i]));
+        } catch (y) { box.innerHTML = `<div class="p-3 text-danger">${esc(y.message)}</div>`; }
+        return;
+      }
+      const b = e.target.closest('[data-d]'); if (!b) return;
+      const rech = b.dataset.d === 'rechazado', f = card.querySelector('[data-dec]');
+      f.hidden = false;
+      f.innerHTML = `${!rech && x.tipo === 'cambio' && (x.impacto_dias || x.impacto_costo) ? `<label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="aplicar" checked> Sumar el impacto al proyecto</label>` : ''}
+        ${!rech && x.tipo === 'cierre' ? '<div class="alert alert-light small py-2">Al aprobar, el proyecto queda <b>cerrado</b>.</div>' : ''}
+        <textarea class="form-control form-control-sm" name="nota" rows="2" ${rech ? 'required' : ''} placeholder="${rech ? 'Explica por qué se rechaza (obligatorio)' : 'Nota de la aprobación (opcional)'}"></textarea>
+        <div class="d-flex gap-2 justify-content-end mt-2"><span class="small text-danger me-auto" data-err></span><button type="button" class="btn btn-sm btn-light" data-x>Cancelar</button><button class="btn btn-sm ${rech ? 'btn-danger' : 'btn-success'}">${rech ? 'Rechazar' : 'Aprobar'}</button></div>`;
+      f.querySelector('[data-x]').onclick = () => { f.hidden = true; };
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        try {
+          await api('/api/oficina/decidir', { method: 'POST', body: { tipo: x.tipo, id: x.id, decision: b.dataset.d, nota: f.nota.value, aplicar: !!f.aplicar?.checked } });
+          toast(rech ? 'Rechazado' : 'Aprobado');
+          A.d = await api('/api/oficina/pendientes'); pintarItems();
+        } catch (y) { f.querySelector('[data-err]').textContent = y.message; }
+      };
+      f.nota.focus();
     });
+    el.addEventListener('hidden.bs.modal', () => aprobaciones(), { once: true });
   }
   function ver(x) {
-    if (x.tipo === 'proyecto' || x.tipo === 'cierre') return PM.progreso(x.proyecto_id);
     if (x.tipo === 'documento') { location.href = `/staff/documentos.html#d=${x.id}`; return; }
-    const tab = { orden: 'ordenes', cambio: 'cambios', entregable: 'entregables' }[x.tipo];
+    if (x.tipo === 'proyecto' || x.tipo === 'cierre') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}`; return; }
+    const tab = { orden: 'ordenes', cambio: 'cambios', entregable: 'entregables', solicitud: 'ordenes' }[x.tipo];
     location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=${tab}`;
-  }
-  function decidir(x, decision) {
-    const rech = decision === 'rechazado';
-    const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">${rech ? 'Rechazar' : 'Aprobar'}: ${esc(TIPOS[x.tipo][2].toLowerCase())}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
-      <div class="modal-body"><p class="fw-semibold mb-1">${x.codigo ? `${esc(x.codigo)} · ` : ''}${esc(x.titulo)}</p><p class="small text-body-secondary">${esc(x.detalle || '')}</p>
-      ${!rech && x.tipo === 'cambio' && (x.impacto_dias || x.impacto_costo) ? `<label class="form-check mb-2"><input class="form-check-input" type="checkbox" name="aplicar" checked> Sumar el impacto al proyecto (${x.impacto_dias ? `${x.impacto_dias} días a la fecha de fin` : ''}${x.impacto_dias && x.impacto_costo ? ' y ' : ''}${x.impacto_costo ? `${PM.money(x.impacto_costo)} al presupuesto` : ''})</label>` : ''}
-      ${!rech && x.tipo === 'cierre' ? '<div class="alert alert-light small py-2">Al aprobar, el proyecto queda <b>cerrado</b>.</div>' : ''}
-      <textarea class="form-control" name="nota" rows="3" ${rech ? 'required' : ''} placeholder="${rech ? 'Explica por qué se rechaza (obligatorio)' : 'Nota de la aprobación (opcional)'}"></textarea><div class="small text-danger mt-2" data-err></div></div>
-      <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn ${rech ? 'btn-danger' : 'btn-success'}">${rech ? 'Rechazar' : 'Aprobar'}</button></div></form>`);
-    el.querySelector('form').onsubmit = async (e) => {
-      e.preventDefault(); const f = e.target;
-      try { await api('/api/oficina/decidir', { method: 'POST', body: { tipo: x.tipo, id: x.id, decision, nota: f.nota.value, aplicar: !!f.aplicar?.checked } }); m.hide(); toast(rech ? 'Rechazado' : 'Aprobado'); aprobaciones(); }
-      catch (y) { el.querySelector('[data-err]').textContent = y.message; }
-    };
   }
 
   // ---------- órdenes internas ----------

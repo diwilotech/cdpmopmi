@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ejecución · CD PMO PMI</title>
+<title>Seguimiento de proyectos · CD PMO PMI</title>
 <meta name="robots" content="noindex">
 <!-- Tema guardado: se aplica antes de pintar para que no parpadee (luego /api/me lo confirma) -->
 <script>try{var t=JSON.parse(localStorage.getItem('dw_tema')||'{}');document.documentElement.setAttribute('data-dw-tema',t.tema||'indigo');document.documentElement.setAttribute('data-bs-theme',t.modo||'light')}catch(e){}</script>
@@ -14,11 +14,12 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="/css/diwilo.css" rel="stylesheet">
+<link href="/css/documentos.css" rel="stylesheet">
 </head>
 <body class="dw">
 <div id="dw-shell"></div>
-<main class="dw-main" data-titulo="Ejecución" data-modulo="ejecucion">
-  <div class="dw-page-head"><h1 data-h1>Ejecución</h1><div class="d-flex flex-wrap gap-2" data-acciones></div></div>
+<main class="dw-main" data-titulo="Seguimiento de proyectos" data-modulo="ejecucion">
+  <div class="dw-page-head"><h1 data-h1>Seguimiento de proyectos</h1><div class="d-flex flex-wrap gap-2" data-acciones></div></div>
   <ul data-seg hidden></ul>
   <div data-view><div class="dw-card text-body-secondary">Cargando…</div></div>
 </main>
@@ -29,6 +30,9 @@
 <script src="/js/datatable.js"></script>
 <script src="/js/pages/gantt.js"></script>
 <script src="/js/pages/pmo.js"></script>
+<script src="/js/pages/doc-lectura.js"></script>
+<script src="/js/pages/doc-editor.js"></script>
+<script src="/js/pages/documentos-ui.js"></script>
 <script src="/js/pages/areas.js"></script>
 <script src="/js/pages/ejecucion.js"></script>
 </body>
