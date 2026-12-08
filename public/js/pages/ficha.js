@@ -159,11 +159,33 @@
     }
 
     // ---------- Ideación · Factibilidad · Desarrollo · Cierre · Cambios: documentación necesaria ----------
+    // ---------- Reuniones, presentación ante la PMO y plazos de la etapa (con su acta) ----------
+    async function reunionesEtapa(box, linea) {
+      const rows = (await api(`/api/agenda/reuniones?f_proyecto_id=${id}&f_etapa=${linea}`).catch(() => ({ rows: [] }))).rows.sort((a, b) => `${a.fecha}${a.hora_ini || ''}`.localeCompare(`${b.fecha}${b.hora_ini || ''}`));
+      const hoy = new Date().toISOString().slice(0, 10), nombre = PM.ETAPAS_DOC[linea];
+      const pres = rows.find((x) => x.tipo === 'presentacion' && x.estado === 'programada' && x.fecha >= hoy), plazo = rows.find((x) => x.tipo === 'plazo' && x.estado === 'programada' && x.fecha >= hoy);
+      box.innerHTML = tarjeta(`<i class="bi bi-calendar-event me-1"></i>Reuniones y presentación de ${esc(nombre)}`, '#8b5cf6',
+        `${pres || plazo ? `<div class="d-flex flex-wrap gap-2 mb-2">${pres ? `<span class="badge rounded-pill text-bg-light border p-2" style="border-color:#8b5cf6!important"><i class="bi bi-easel me-1" style="color:#8b5cf6"></i>Presentación ante la PMO: <b>${esc(PM.fechaCorta(pres.fecha))}${pres.hora_ini ? ` ${esc(pres.hora_ini)}` : ''}</b></span>` : ''}${plazo ? `<span class="badge rounded-pill text-bg-light border p-2" style="border-color:#ef4444!important"><i class="bi bi-alarm me-1 text-danger"></i>Plazo: <b>${esc(PM.fechaCorta(plazo.fecha))}</b> · ${esc(plazo.titulo)}</span>` : ''}</div>` : ''}
+        ${rows.length ? rows.map((x) => PM.reunionHtml(x, { editable: ed() })).join('') : `<p class="small text-body-secondary mb-0">Sin reuniones en esta etapa.${ed() ? ' Programa la reunión de la etapa: al terminarla, «Crear acta» deja el acta de reunión con el formato de la PMO.' : ''}</p>`}`,
+        { botones: btnH('data-nreu="reunion"', 'bi-calendar-plus', 'Programar reunión') + btnH('data-nreu="presentacion"', 'bi-easel', 'Fecha de presentación') + btnH('data-nreu="plazo"', 'bi-alarm', 'Plazo'), pie: 'También se ven en la Agenda de la PMO.' });
+      box.querySelectorAll('[data-nreu]').forEach((b) => b.addEventListener('click', async () => {
+        const t = b.dataset.nreu, tit = { reunion: `Reunión de ${nombre}`, presentacion: `Presentación de ${nombre} ante la PMO`, plazo: `Entrega de los documentos de ${nombre}` }[t];
+        if (await PM.formReunion({ tipo: t, titulo: tit, proyecto_id: id, etapa: linea }, { proyectoId: id, etapa: linea })) refrescar();
+      }));
+      box.addEventListener('click', async (e) => {
+        const a = e.target.closest('[data-ra]'); if (!a) return;
+        const x = rows.find((y) => y.id === Number(a.closest('[data-reu]').dataset.reu)); if (!x) return;
+        if (a.dataset.ra === 'acta') { if (x.acta?.documento_id) return docApp(x.acta.documento_id, false); const r = await PM.actaReunion(x, { abrirDoc: docApp }); if (r) refrescar(); }
+        else if (a.dataset.ra === 'editar') { if (await PM.formReunion(x)) refrescar(); }
+        else if (a.dataset.ra === 'borrar' && await confirm({ title: '¿Borrar esta reunión?', text: 'Si tiene acta, el acta se queda en la etapa.' })) await guardar(() => api(`/api/agenda/reuniones/${x.id}`, { method: 'DELETE' }), 'Reunión borrada');
+      });
+    }
+
     // ---------- Aprobación de la etapa (dentro de Ideación, Factibilidad, Desarrollo y Cierre) ----------
     // Lo que falta para aprobar la etapa (documentos requeridos y, en desarrollo, planeación, kanban, costo, riesgos…),
     // lo que la PMO marca «No aplica» y la solicitud de aprobación que llega a la Central.
     const COL_ET = { borrador: '#64748b', ideacion: '#0ea5e9', factibilidad: '#6366f1', desarrollo: '#14b8a6', cierre: '#f59e0b', terminado: '#16a34a' };
-    async function aprobacionEtapa(box, linea) {
+    async function aprobacionEtapa(box, linea, { subir } = {}) {
       let r;
       try { r = await api(`/api/proyectos/${id}/ruta`); } catch (x) { box.innerHTML = ''; return; }
       const pmo = r.puede_aprobar && !me.business?.readOnly, puede = r.editable && !me.business?.readOnly;
@@ -182,7 +204,7 @@
       const desde = r.actual === 'borrador' && linea === 'ideacion' ? 'borrador' : linea;
       const hacia = orden[orden.indexOf(desde) + 1];
       const nomPaso = desde === 'borrador' ? 'Enviar la solicitud del proyecto (pasa a Ideación)' : `Solicitar aprobación de ${r.nombres[linea]} (pasa a ${r.nombres[hacia]})`;
-      const pie = pen ? `<div class="alert alert-warning m-3 mb-3 d-flex flex-wrap align-items-center gap-2"><i class="bi bi-hourglass-split"></i><div class="flex-grow-1"><b>Esperando aprobación de la PMO</b> desde el ${esc(new Date(pen.created_at).toISOString().slice(0, 10))}${pen.solicitado_nombre ? ` · pidió ${esc(pen.solicitado_nombre)}` : ''} · ${pen.resumen?.completos ?? 0} de ${pen.resumen?.total ?? 0} listos${pen.nota ? `<div class="small">«${esc(pen.nota)}»</div>` : ''}</div>
+      const pie = pen ? `<div class="alert alert-warning m-3 mb-3 d-flex flex-wrap align-items-center gap-2"><i class="bi bi-hourglass-split"></i><div class="flex-grow-1"><b>Esperando aprobación de la PMO</b> desde el ${esc(new Date(pen.created_at).toISOString().slice(0, 10))}${pen.solicitado_nombre ? ` · pidió ${esc(pen.solicitado_nombre)}` : ''} · ${pen.resumen?.completos ?? 0} de ${pen.resumen?.total ?? 0} listos${pen.nota ? `<div class="small">«${esc(pen.nota)}»</div>` : ''}${pen.resumen?.anexos?.length ? `<div class="small mt-1"><i class="bi bi-paperclip me-1"></i>Anexos: ${pen.resumen.anexos.map((a) => `<a href="#" data-ir="${a.seccion}">${esc(a.nombre.split(' (')[0])}</a>`).join(' · ')}</div>` : ''}</div>
             ${pmo ? '<button class="btn btn-sm btn-success" data-dec="aprobado"><i class="bi bi-check2 me-1"></i>Aprobar</button><button class="btn btn-sm btn-outline-danger" data-dec="rechazado">No aprobar</button>' : ''}</div>`
         : esActual && puede && r.siguiente ? `<div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-top"><div class="small text-body-secondary flex-grow-1">Se envía a la Central de aprobaciones con lo que está listo y lo que falta; la PMO decide.</div><button class="btn btn-sm btn-primary" data-pedir><i class="bi bi-send me-1"></i>${esc(nomPaso)}</button></div>`
         : superada ? '<div class="px-3 py-2 border-top small text-success"><i class="bi bi-check2-circle me-1"></i>Etapa aprobada.</div>' : '';
@@ -204,6 +226,7 @@
       // Crear el documento requerido que falta: en la app (editor) o registrarlo con su enlace (carpeta externa)
       box.querySelectorAll('[data-crear]').forEach((b) => b.addEventListener('click', async () => {
         const nombre = b.dataset.crear, tipo = { PPT: 'PPT', XLSX: 'XLSX', PDF: 'PDF', DOC: 'DOC' }[b.dataset.tipo] || 'DOC';
+        if (tipo === 'XLSX' && enApp()) { subir?.(nombre); return; }   // los Excel no llevan formato: se sube el archivo
         if (enApp()) {
           const rr = await guardar(() => api('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: id, linea, nombre } }), 'Documento creado');
           if (rr?.documento_id) await docApp(rr.documento_id, true);
@@ -214,8 +237,13 @@
       }));
       box.querySelector('[data-pedir]')?.addEventListener('click', async () => {
         const falta = [...(sol && r.actual === 'borrador' ? sol.items : et.items)].filter((x) => x.aplica && !x.ok);
-        const out = await C.form({ title: nomPaso, fields: [{ k: 'nota', label: falta.length ? `Faltan ${falta.length}: ${falta.map((x) => x.nombre.split(' (')[0]).join(', ')}. Nota para la PMO (opcional)` : 'Todo listo. Nota para la PMO (opcional)', type: 'long', full: true }] });
-        if (out) await guardar(() => api(`/api/proyectos/${id}/puerta`, { method: 'POST', body: { nota: out.nota } }), 'Solicitud enviada a la Central de aprobaciones');
+        // Anclar a la solicitud lo que ya está registrado en otras partes del proyecto (evaluación financiera, oportunidad perdida, planeación, riesgos…)
+        const propios = new Set([...(sol && r.actual === 'borrador' ? sol.items : []), ...et.items].map((x) => x.k));
+        const anexables = r.etapas.flatMap((e) => e.items).filter((x) => x.aplica && x.ok && !propios.has(x.k) && !['datos', 'ponderacion'].includes(x.k));
+        const out = await C.form({ title: nomPaso, fields: [
+          { k: 'nota', label: falta.length ? `Faltan ${falta.length}: ${falta.map((x) => x.nombre.split(' (')[0]).join(', ')}. Nota para la PMO (opcional)` : 'Todo listo. Nota para la PMO (opcional)', type: 'long', full: true },
+          ...anexables.map((x) => ({ k: `ax_${x.k}`, label: anexables[0] === x ? 'Anclar a la solicitud (lo que la PMO verá junto con la etapa)' : '\u00a0', type: 'bool', check: `${x.nombre.split(' (')[0]} — ${x.detalle}`, full: true }))] });
+        if (out) await guardar(() => api(`/api/proyectos/${id}/puerta`, { method: 'POST', body: { nota: out.nota, anexos: anexables.filter((x) => out[`ax_${x.k}`]).map((x) => x.k) } }), 'Solicitud enviada a la Central de aprobaciones');
       });
       box.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', async () => {
         const no = b.dataset.dec === 'rechazado';
@@ -232,7 +260,7 @@
       if (editar && ed()) return window.PMDocEditor({ me, proyectos: [{ id, codigo: f.proyecto.codigo, nombre: f.proyecto.nombre, editable: true }], carpetas: [d.carpeta] })(d, () => refrescar());
       const { el } = window.App.modal(`<div class="modal-header"><div><h2 class="modal-title h5 mb-0">${esc(d.titulo)}</h2><div class="small text-body-secondary">${esc(d.carpeta)} · versión ${d.version || 1} · ${esc(d.autor || '')}</div></div>
         <div class="ms-auto d-flex gap-2">${ed() ? '<button class="btn btn-sm btn-outline-primary" data-e><i class="bi bi-pencil me-1"></i>Editar</button>' : ''}<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div></div>
-        <div class="modal-body">${PMDoc.html(d.bloques)}</div>`, { size: 'modal-xl' });
+        <div class="modal-body doc-fondo"><div class="doc-papel">${PMDoc.html(d.bloques)}</div></div>`, { size: 'modal-xl modal-dialog-scrollable modal-fullscreen-lg-down pm-doc-grande' });
       el.addEventListener('click', (e) => PMDoc.click(e, (k) => d.bloques[k]));
       el.querySelector('[data-e]')?.addEventListener('click', () => { bootstrap.Modal.getInstance(el)?.hide(); docApp(docId, true); });
     }
@@ -255,7 +283,11 @@
           { botones: carpetaBtn() + (enApp() && ed() ? btnH('data-nota', 'bi-journal-plus', 'Crear documento') : '') + btnH('data-add', 'bi-file-earmark-plus', 'Añadir enlace') + (enApp() ? btnH('data-up', 'bi-upload', 'Subir archivo') : ''), pie: `Registra y consulta la documentación clave de la etapa de ${esc(nombreEtapa.toLowerCase())}.` })
         + '<input type="file" hidden data-file accept=".pdf,.docx,.xlsx,.pptx,image/*">'
         + (linea === 'cambios' && activos.has('control') ? `<h3 class="h6 mt-3">Solicitudes de cambio</h3><div data-cambios></div>` : '');
-      if (conAprob) await aprobacionEtapa(cuerpo.querySelector('[data-aprob]'), linea);
+      let nombreReq = null;   // documento requerido (Excel) que se sube desde «Para aprobar»
+      if (conAprob) {
+        await aprobacionEtapa(cuerpo.querySelector('[data-aprob]'), linea, { subir: (nombre) => { nombreReq = nombre; destino = null; file.click(); } });
+        const rb = document.createElement('div'); cuerpo.querySelector('[data-aprob]').after(rb); await reunionesEtapa(rb, linea);
+      }
       const file = cuerpo.querySelector('[data-file]');
       let destino = null;
       const subir = async (docId, archivo) => {
@@ -270,7 +302,8 @@
           if (!docId) {
             const ext = (a.name.split('.').pop() || '').toUpperCase();
             const tipo = { DOCX: 'DOC', DOC: 'DOC', XLSX: 'XLSX', PPTX: 'PPT', PDF: 'PDF' }[ext] || 'DOC';
-            docId = (await api('/api/flujo/metodo', { method: 'POST', body: { proyecto_id: id, linea, tipo, nombre: a.name.replace(/\.[^.]+$/, '') } })).id;
+            docId = (await api('/api/flujo/metodo', { method: 'POST', body: { proyecto_id: id, linea, tipo, nombre: nombreReq || a.name.replace(/\.[^.]+$/, '') } })).id;
+            nombreReq = null;
           }
           await subir(docId, a);
         }, 'Archivo subido');

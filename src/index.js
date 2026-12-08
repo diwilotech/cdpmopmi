@@ -28,13 +28,14 @@ import * as pmoApi from './api/pmo.js';
 import * as oficinaApi from './api/oficina.js';
 import * as documentosApi from './api/documentos.js';
 import * as flujoApi from './api/flujo.js';
+import * as agendaApi from './api/agenda.js';
 import { isCentralApi, centralModuleOf, centralApi, centralPage, centralAsset, centralPublic } from './lib/central.js';
 import { CENTRALES } from './lib/modules.js';
 
 const router = new Router();
 // platform va primero. Agrega aquí cada módulo nuevo de src/api/ (y su entrada en modulos.app.json).
 // Los horizontales (Finanzas, Marketing…) no van aquí: se piden en modulos.app.json → "centrales" y viven en Diwilo Modulos.
-const MODULE_APIS = [proyectosApi, estrategiaApi, planificacionApi, ejecucionApi, controlApi, cierreApi, oficinaApi, documentosApi, flujoApi, pmoApi];
+const MODULE_APIS = [proyectosApi, estrategiaApi, planificacionApi, ejecucionApi, controlApi, cierreApi, oficinaApi, documentosApi, flujoApi, agendaApi, pmoApi];
 for (const mod of [platformApi, platformModulesApi, authApi, ingresoExternoApi, meApi, settingsApi, mcpApi, teamApi, ...MODULE_APIS]) if (typeof mod.routes === 'function') mod.routes(router);
 
 const SECURITY_HEADERS = {

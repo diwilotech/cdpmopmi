@@ -639,6 +639,51 @@
     return `<div class="pm-proy" style="min-width:220px">${nom}<div class="small text-body-secondary">${proyMeta(r).map(esc).join(' · ')}</div></div>`;
   };
 
-  window.PM = { proyCelda, proyMeta, arr, enSel, multi, multiBind, carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
+  // ---------- Reuniones, presentaciones y plazos (Agenda y cada etapa del módulo documental) ----------
+  const T_REU = { reunion: ['Reunión', 'bi-people', '#0ea5e9'], presentacion: ['Presentación ante la PMO', 'bi-easel', '#8b5cf6'], plazo: ['Plazo de entrega', 'bi-alarm', '#ef4444'], hito: ['Hito del cronograma', 'bi-flag', '#f59e0b'], fin: ['Fin del proyecto', 'bi-flag-fill', '#16a34a'] };
+  const ETAPAS_DOC = { ideacion: 'Ideación', factibilidad: 'Factibilidad', desarrollo: 'Desarrollo', cierre: 'Cierre' };
+  // Formulario de reunión: con proyecto fijo (etapa del proyecto) o eligiendo proyecto (Agenda). Devuelve el id o null.
+  async function formReunion(row, { proyectoId = null, etapa = null, proyectos = null } = {}) {
+    const v = { tipo: 'reunion', estado: 'programada', proyecto_id: proyectoId, etapa, fecha: new Date().toISOString().slice(0, 10), ...(row || {}) };
+    const nueva = !row?.id;   // sin id = valores iniciales de una reunión nueva
+    const fields = [
+      { k: 'tipo', label: 'Tipo', type: 'select', options: Object.entries(T_REU).filter(([k]) => !['hito', 'fin'].includes(k)).map(([k, [l]]) => [k, l]) },
+      { k: 'titulo', label: 'Título', required: true, placeholder: 'Ej.: Presentación de factibilidad al comité' },
+      ...(proyectos ? [{ k: 'proyecto_id', label: 'Proyecto', type: 'select', options: [['', 'General de la PMO'], ...proyectos.map((p) => [p.id, `${p.codigo} · ${p.nombre}`])] }] : []),
+      { k: 'etapa', label: 'Etapa', type: 'select', options: [['', '—'], ...Object.entries(ETAPAS_DOC)] },
+      { k: 'fecha', label: 'Fecha', type: 'date', required: true }, { k: 'estado', label: 'Estado', type: 'select', options: [['programada', 'Programada'], ['realizada', 'Realizada'], ['cancelada', 'Cancelada']] },
+      { k: 'hora_ini', label: 'Hora de inicio', type: 'time' }, { k: 'hora_fin', label: 'Hora de fin', type: 'time' },
+      { k: 'lugar', label: 'Lugar' }, { k: 'enlace', label: 'Enlace de la videollamada', type: 'url', placeholder: 'https://' },
+      { k: 'participantes', label: 'Participantes (uno por línea)', type: 'long' }, { k: 'temas', label: 'Temas o agenda (uno por línea)', type: 'long' }];
+    const out = await C.form({ title: !nueva ? 'Editar reunión' : 'Programar reunión, presentación o plazo', fields, values: v });
+    if (!out) return null;
+    const body = { ...out, proyecto_id: proyectos ? (out.proyecto_id ? Number(out.proyecto_id) : null) : (v.proyecto_id || null), etapa: out.etapa || null, enlace: out.enlace || null, hora_ini: out.hora_ini || null, hora_fin: out.hora_fin || null };
+    try {
+      const r = !nueva ? await api(`/api/agenda/reuniones/${row.id}`, { method: 'PATCH', body }) : await api('/api/agenda/reuniones', { method: 'POST', body });
+      toast(!nueva ? 'Reunión actualizada' : 'Reunión programada'); return !nueva ? row.id : r.id;
+    } catch (x) { toast(x.message, false); return null; }
+  }
+  // Acta de la reunión: la crea con el formato de la PMO y la abre en el editor
+  async function actaReunion(x, { abrirDoc } = {}) {
+    try {
+      const r = await api(`/api/agenda/reuniones/${x.id}/acta`, { method: 'POST' });
+      toast(r.existia ? 'Abriendo el acta' : 'Acta creada con el formato de la PMO');
+      if (abrirDoc && r.documento_id) await abrirDoc(r.documento_id, true);
+      return r;
+    } catch (e) { toast(e.message, false); return null; }
+  }
+  const fechaCorta = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const reunionHtml = (x, { editable = false, conProyecto = false } = {}) => { const [l, ic, col] = T_REU[x.tipo] || T_REU.reunion; const hoy = new Date().toISOString().slice(0, 10);
+    return `<div class="d-flex flex-wrap align-items-start gap-2 py-2 border-bottom" data-reu="${x.id}">
+      <span class="d-inline-grid rounded-3 flex-shrink-0" style="width:36px;height:36px;place-items:center;background:${col}1f;color:${col}"><i class="bi ${ic}"></i></span>
+      <div class="flex-grow-1" style="min-width:200px"><div class="fw-semibold ${x.estado === 'cancelada' ? 'text-decoration-line-through text-body-secondary' : ''}">${esc(x.titulo)}</div>
+        <div class="small text-body-secondary">${esc(l)} · ${esc(fechaCorta(x.fecha))}${x.hora_ini ? ` · ${esc(x.hora_ini)}${x.hora_fin ? `–${esc(x.hora_fin)}` : ''}` : ''}${x.lugar ? ` · ${esc(x.lugar)}` : ''}${conProyecto && x.proyecto ? ` · ${esc(x.proyecto.codigo)} ${esc(x.proyecto.nombre)}` : ''}${x.etapa ? ` · ${esc(ETAPAS_DOC[x.etapa] || x.etapa)}` : ''}</div>
+        ${x.estado === 'programada' && x.fecha < hoy ? '<span class="badge text-bg-warning">Pasó la fecha</span>' : x.estado !== 'programada' ? `<span class="badge text-bg-${x.estado === 'realizada' ? 'success' : 'secondary'}">${x.estado === 'realizada' ? 'Realizada' : 'Cancelada'}</span>` : ''}
+        ${x.acta ? ' <span class="badge text-bg-light border"><i class="bi bi-journal-check me-1"></i>Con acta</span>' : ''}</div>
+      <div class="d-flex flex-wrap gap-1">${x.enlace ? `<a class="btn btn-sm btn-outline-primary" href="${esc(x.enlace)}" target="_blank" rel="noopener"><i class="bi bi-camera-video me-1"></i>Unirse</a>` : ''}
+        ${x.tipo !== 'plazo' && x.proyecto_id && x.etapa && (editable || x.acta) ? `<button class="btn btn-sm btn-outline-success" data-ra="acta"><i class="bi bi-journal-text me-1"></i>${x.acta ? 'Ver acta' : 'Crear acta'}</button>` : ''}
+        ${editable ? '<button class="btn btn-sm btn-outline-secondary" data-ra="editar" aria-label="Editar"><i class="bi bi-pencil"></i></button><button class="btn btn-sm btn-outline-danger" data-ra="borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>' : ''}</div></div>`; };
+
+  window.PM = { T_REU, ETAPAS_DOC, formReunion, actaReunion, reunionHtml, fechaCorta, proyCelda, proyMeta, arr, enSel, multi, multiBind, carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
     todo, lista, personas, viz, getP, setP, selector, tabla, accion, gantt, matriz, matrizDe, alertasHtml, sugerenciasHtml, formProyecto, editarPMs, actaCierre, informe, ficha, nombreP };
 })();

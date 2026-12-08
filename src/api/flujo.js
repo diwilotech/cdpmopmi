@@ -13,6 +13,7 @@ import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
 import { guardarArchivo, servirArchivo, borrarArchivo } from '../lib/archivos.js';
 import { hija, exigirEditar, historial, LINEAS } from '../lib/pmo.js';
+import { crearDocEtapa, FASE_DE } from '../lib/docetapa.js';
 
 const MOD = 'proyectos';
 const TIPOS_INV = ['capex', 'gcapex', 'opex'];
@@ -86,30 +87,18 @@ export function routes(r) {
     if (!d) throw new HttpError(404, 'Documento no encontrado');
     return d;
   };
-  // Documento creado en la app para una etapa: copia la plantilla (si se elige) y lo enlaza a la fila del método
-  const FASE_DE = { ideacion: 'inicio', factibilidad: 'planificacion', desarrollo: 'ejecucion', cierre: 'cierre', cambios: 'control' };
-  const CARPETA_DE = { ideacion: 'Ideación', factibilidad: 'Factibilidad', desarrollo: 'Desarrollo', cierre: 'Cierre', cambios: 'Control de cambios' };
+  // Documento creado en la app para una etapa: parte de la plantilla elegida, de la plantilla de la PMO con ese nombre o del formato de la etapa
   r.get('/api/flujo/plantillas', `tenant:${MOD}`, async (c) => {
     const fase = FASE_DE[c.url.searchParams.get('linea')] || '';
     return json({ rows: await all(c.env, "SELECT id, titulo, carpeta, descripcion FROM pm_documentos WHERE business_id = ? AND plantilla = 1 AND estado <> 'obsoleto' AND (fase = ? OR fase IS NULL) ORDER BY fase IS NULL, titulo", c.businessId, fase) });
   });
   r.post('/api/flujo/metodo/nota', `tenant:${MOD}`, async (c) => {
     const b = await readJson(c.req);
-    const pid = Number(b.proyecto_id) || 0, linea = String(b.linea || ''), nombre = String(b.nombre || '').trim().slice(0, 200);
-    if (!FASE_DE[linea]) throw new HttpError(400, 'Etapa no válida');
-    if (!nombre) throw new HttpError(400, 'Escribe el nombre del documento');
+    const pid = Number(b.proyecto_id) || 0;
     await exigirEditar(c, pid);
-    const pl = b.plantilla_id ? await one(c.env, 'SELECT * FROM pm_documentos WHERE id = ? AND business_id = ? AND plantilla = 1', Number(b.plantilla_id) || 0, c.businessId) : null;
-    if (b.plantilla_id && !pl) throw new HttpError(404, 'Plantilla no encontrada');
-    const t = Date.now(), autor = quien(c);
-    const d = await c.env.DB.prepare(`INSERT INTO pm_documentos (business_id, proyecto_id, carpeta, fase, titulo, descripcion, bloques, estado, plantilla, origen_id, version, creado_por, autor, actualizado_por, created_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,'borrador',0,?,1,?,?,?,?,?)`).bind(c.businessId, pid, CARPETA_DE[linea], FASE_DE[linea], nombre, pl?.descripcion || null, pl?.bloques || '[]', pl?.id || null, c.session?.user_id || null, autor, autor, t, t).run();
-    const docId = d.meta.last_row_id;
-    const m = await c.env.DB.prepare(`INSERT INTO pm_metodo (business_id, proyecto_id, linea, tipo, nombre, calificacion, documento_id, creado_por, autor, created_at, updated_at) VALUES (?,?,?,'NOTA',?,0,?,?,?,?,?)`)
-      .bind(c.businessId, pid, linea, nombre, docId, c.session?.user_id || null, autor, t, t).run();
-    await historial(c, pid, `Creó en la app el documento «${nombre}» (${CARPETA_DE[linea]})`, 'bi-journal-plus');
-    await audit(c, `Creó el documento «${nombre}» en la app`, { modulo: MOD });
-    return json({ id: m.meta.last_row_id, documento_id: docId });
+    const r2 = await crearDocEtapa(c, { proyectoId: pid, linea: String(b.linea || ''), nombre: b.nombre, plantillaId: b.plantilla_id || null });
+    await audit(c, `Creó el documento «${String(b.nombre).slice(0, 80)}» en la app`, { modulo: MOD });
+    return json(r2);
   });
   r.post('/api/flujo/metodo/:id/archivo', `tenant:${MOD}`, async (c) => {
     const d = await doc(c);

@@ -345,6 +345,27 @@
       }
     },
     {
+      "id": "agenda",
+      "nombre": "Agenda",
+      "icono": "bi-calendar-week",
+      "menu": {
+        "ruta": "/staff/agenda.html",
+        "orden": 18
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": [
+        "pm_reuniones"
+      ]
+    },
+    {
       "id": "oficina",
       "nombre": "Oficina PMO",
       "icono": "bi-building-check",

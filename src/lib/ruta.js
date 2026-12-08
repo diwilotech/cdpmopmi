@@ -111,12 +111,16 @@ export async function definirAplica(c, pid, noAplica) {
 }
 
 // El PM (o la PMO) pide pasar a la siguiente etapa; queda el resumen de lo que lleva la etapa en ese momento.
-export async function solicitarPuerta(c, pid, nota) {
+// anexos: claves de lo ya registrado en otras partes del proyecto (evaluación financiera, riesgos, planeación…) que el PM ancla a la solicitud
+export async function solicitarPuerta(c, pid, nota, anexos = []) {
   const r = await ruta(c, pid);
   if (!r.siguiente) throw new HttpError(400, 'El proyecto está en pausa, cancelado o terminado: no hay etapa por aprobar');
   if (r.pendiente) throw new HttpError(409, `Ya hay una solicitud de paso a ${ETAPA_NOMBRE[r.pendiente.hacia]} esperando a la PMO`);
   const et = r.etapas.find((e) => e.etapa === r.actual);
-  const resumen = { completos: et.completos, total: et.total, items: et.items.map(({ k, nombre, aplica, motivo, ok, detalle }) => ({ k, nombre, aplica, motivo, ok, detalle })) };
+  const todos = r.etapas.flatMap((e) => e.items);
+  const ax = [...new Set(Array.isArray(anexos) ? anexos.map(String) : [])].map((k) => todos.find((x) => x.k === k)).filter((x) => x && x.aplica && x.ok)
+    .map(({ k, nombre, detalle, seccion }) => ({ k, nombre, detalle, seccion }));
+  const resumen = { completos: et.completos, total: et.total, items: et.items.map(({ k, nombre, aplica, motivo, ok, detalle }) => ({ k, nombre, aplica, motivo, ok, detalle })), anexos: ax };
   const t = Date.now(), autor = c.session?.name || c.session?.email || null;
   const x = await c.env.DB.prepare('INSERT INTO pm_puertas (business_id, proyecto_id, desde, hacia, estado, resumen, nota, solicitado_por, solicitado_nombre, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .bind(c.businessId, r.proyecto.id, r.actual, r.siguiente, 'pendiente', JSON.stringify(resumen), String(nota || '').trim().slice(0, 2000) || null, c.session?.user_id || null, autor, t, t).run();
@@ -153,7 +157,7 @@ export async function decidirPuerta(c, id, { decision, nota, no_aplica }) {
 export async function puertasPendientes(c) {
   const rows = await all(c.env, "SELECT g.*, p.codigo, p.nombre FROM pm_puertas g JOIN pm_proyectos p ON p.id = g.proyecto_id AND p.business_id = g.business_id WHERE g.business_id = ? AND g.estado = 'pendiente'", c.businessId);
   return rows.map((g) => { const r = parse(g.resumen, { completos: 0, total: 0, items: [] }); const falta = r.items.filter((x) => x.aplica && !x.ok).map((x) => x.nombre.split(' (')[0]);
-    return { tipo: 'puerta', id: g.id, proyecto_id: g.proyecto_id, codigo: g.codigo, titulo: g.desde === 'borrador' ? 'Solicitud del proyecto (pasa a Ideación)' : `Aprobación de ${ETAPA_NOMBRE[g.desde]} (pasa a ${ETAPA_NOMBRE[g.hacia]})`, detalle: `${r.completos} de ${r.total} listos${falta.length ? ` · falta: ${falta.join(', ')}` : ''}${g.solicitado_nombre ? ` · pidió ${g.solicitado_nombre}` : ''}${g.nota ? ` · «${g.nota.slice(0, 120)}»` : ''}`,
+    return { tipo: 'puerta', id: g.id, proyecto_id: g.proyecto_id, codigo: g.codigo, titulo: g.desde === 'borrador' ? 'Solicitud del proyecto (pasa a Ideación)' : `Aprobación de ${ETAPA_NOMBRE[g.desde]} (pasa a ${ETAPA_NOMBRE[g.hacia]})`, detalle: `${r.completos} de ${r.total} listos${falta.length ? ` · falta: ${falta.join(', ')}` : ''}${r.anexos?.length ? ` · anexa: ${r.anexos.map((a) => a.nombre.split(' (')[0]).join(', ')}` : ''}${g.solicitado_nombre ? ` · pidió ${g.solicitado_nombre}` : ''}${g.nota ? ` · «${g.nota.slice(0, 120)}»` : ''}`,
       fecha: g.created_at ? new Date(g.created_at).toISOString().slice(0, 10) : null, desde: g.desde, hacia: g.hacia, resumen: r };
   });
 }

@@ -41,7 +41,7 @@
           const opts = f.ref ? [['', f.empty || '—'], ...lists[f.ref].map((r) => [r.id, r[LABEL[f.ref] || 'name'] || r.nombre || r.titulo || `#${r.id}`])] : f.options;
           return `<select class="form-select" id="${id}" name="${f.k}" ${req}>${opts.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`;
         }
-        const type = { date: 'date', month: 'month', money: 'number', usd: 'number', int: 'number', email: 'email', url: 'url' }[f.type] || 'text';
+        const type = { date: 'date', time: 'time', month: 'month', money: 'number', usd: 'number', int: 'number', email: 'email', url: 'url' }[f.type] || 'text';
         const extra = f.type === 'money' ? 'min="0" step="1" inputmode="numeric"' : f.type === 'usd' ? 'min="0" step="0.01" inputmode="decimal"' : f.type === 'int' ? 'step="1" inputmode="numeric"' : '';
         return `<input class="form-control" type="${type}" id="${id}" name="${f.k}" value="${esc(v)}" ${extra} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''} ${req}>`;
       };

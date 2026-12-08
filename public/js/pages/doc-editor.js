@@ -60,7 +60,7 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
         </div>
       </div>
       <div class="modal-footer py-2 justify-content-between"><span>${row && row.editable ? '<button type="button" class="btn btn-outline-danger btn-sm" data-del><i class="bi bi-trash me-1"></i>Borrar</button>' : ''}</span>
-        <span><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button> <button class="btn btn-primary">Guardar</button></span></div></form>`, { size: 'modal-xl modal-dialog-scrollable' });
+        <span><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button> <button class="btn btn-primary">Guardar</button></span></div></form>`, { size: 'modal-xl modal-dialog-scrollable modal-fullscreen-lg-down pm-doc-grande' });
 
     const q = (s) => el.querySelector(s);
     const ED = () => q('[data-ed]');

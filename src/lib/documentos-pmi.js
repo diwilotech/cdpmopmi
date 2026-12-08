@@ -1,16 +1,26 @@
 // Biblioteca PMI de ejemplo para Documentación: el apartado «Oficina PMO» (tipos de PMO, roles, certificaciones, RACI, gobierno)
 // y una plantilla por cada documento clave de las fases (inicio, planificación, ejecución, control y cierre).
-// Se escriben como texto con atajos (# título, ## encabezado, - lista, 1. numerada, > nota, --- separador) y se convierten a bloques.
+// Se escriben como texto con atajos (# título, ## encabezado, - lista, 1. numerada, > nota, --- separador, | tabla | con | barras |) y se convierten a bloques.
 // Referencia: PMBOK® (PMI) y prácticas comunes de PMO. Los textos entre [corchetes] son para reemplazar en cada proyecto.
 
 export function aBloques(md) {
   const out = [];
-  let lista = null;
-  const cerrar = () => { if (lista) { out.push({ tipo: lista.tipo, texto: lista.items.join('\n') }); lista = null; } };
+  let lista = null, tabla = null;
+  const cerrar = () => {
+    if (lista) { out.push({ tipo: lista.tipo, texto: lista.items.join('\n') }); lista = null; }
+    if (tabla) { out.push({ tipo: 'tabla', encabezado: 1, filas: tabla }); tabla = null; }
+  };
   for (const raw of md.trim().split('\n')) {
     const l = raw.trim();
     if (!l) { cerrar(); continue; }
     let m;
+    if (l.startsWith('|')) {   // tabla: | a | b |  (la fila |---|---| se ignora)
+      if (lista) { out.push({ tipo: lista.tipo, texto: lista.items.join('\n') }); lista = null; }
+      if (/^\|[\s:|-]+\|$/.test(l)) continue;
+      (tabla ||= []).push(l.replace(/^\||\|$/g, '').split('|').map((x) => x.trim()));
+      continue;
+    }
+    if (tabla) { out.push({ tipo: 'tabla', encabezado: 1, filas: tabla }); tabla = null; }
     if (l === '---') { cerrar(); out.push({ tipo: 'separador' }); }
     else if ((m = l.match(/^##\s+(.*)/))) { cerrar(); out.push({ tipo: 'subtitulo', texto: m[1] }); }
     else if ((m = l.match(/^#\s+(.*)/))) { cerrar(); out.push({ tipo: 'titulo', texto: m[1] }); }

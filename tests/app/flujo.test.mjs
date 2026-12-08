@@ -97,4 +97,24 @@ export default async function ({ check, newBusiness, newMember }) {
     && (await B.app('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: p, linea: 'factibilidad', nombre: 'X' } })).status === 404);
   const amb = await A.app('/api/oficina/config', { method: 'PUT', body: { docs_modo: 'ambos', docs_proveedor: 'onedrive', docs_raiz: 'https://onedrive.live.com/x' } });
   check('Documentación: modo «ambos» se guarda sin tocar el tipo de PMO', amb.status === 200 && (await PMx.app('/api/pmo/todo')).data.docs.modo === 'ambos' && (await A.app('/api/oficina/config')).data.tipo === 'control');
+
+  // Reuniones de la etapa, acta con formato, calendario y anexos en la aprobación
+  const reu = await PMx.app('/api/agenda/reuniones', { method: 'POST', body: { proyecto_id: p, etapa: 'factibilidad', tipo: 'presentacion', titulo: 'Presentación de factibilidad', fecha: '2027-03-10', hora_ini: '09:00', hora_fin: '10:00', participantes: 'Ana PMO\nLuis PM', temas: 'Caso de negocio\nEvaluación financiera' } });
+  check('Agenda: el PM programa la presentación de la etapa; hora mala y B no pueden', reu.status === 201
+    && (await PMx.app('/api/agenda/reuniones', { method: 'POST', body: { proyecto_id: p, etapa: 'factibilidad', titulo: 'X', fecha: '2027-03-10', hora_ini: '9am' } })).status === 400
+    && (await B.app('/api/agenda/reuniones', { method: 'POST', body: { proyecto_id: p, titulo: 'X', fecha: '2027-03-10' } })).status >= 400
+    && (await B.app(`/api/agenda/reuniones?f_proyecto_id=${p}`)).data.rows.length === 0);
+  const ev = (await A.app('/api/agenda/eventos?desde=2027-03-01&hasta=2027-03-31')).data.eventos;
+  check('Agenda: el calendario trae la presentación', ev.some((e) => e.tipo === 'presentacion' && e.id === reu.data.id && e.ini === '09:00'));
+  const acta = await PMx.app(`/api/agenda/reuniones/${reu.data.id}/acta`, { method: 'POST' });
+  const docA = acta.data?.documento_id && (await PMx.app(`/api/documentos/documentos?f_proyecto_id=${p}`)).data.rows.find((x) => x.id === acta.data.documento_id);
+  check('Acta de reunión: se crea con el formato (asistentes y temas) y queda en la etapa como «Acta de reunión»', acta.status === 200 && docA
+    && JSON.stringify(docA.bloques || docA).includes('Luis PM')
+    && (await PMx.app(`/api/proyectos/${p}/ficha`)).data.metodo.some((x) => x.id === acta.data.id && x.nombre === 'Acta de reunión' && x.linea === 'factibilidad')
+    && (await PMx.app(`/api/agenda/reuniones/${reu.data.id}/acta`, { method: 'POST' })).data.existia === true);
+  const fo = await PMx.app('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: p, linea: 'cierre', nombre: 'Lecciones aprendidas' } });
+  check('Formatos: un documento de la etapa sale con su formato', fo.status === 200 && !!fo.data.formato);
+  const pa = await PMx.app(`/api/proyectos/${p}/puerta`, { method: 'POST', body: { nota: 'Con anexos', anexos: ['financiera', 'oportunidad', 'no_existe'] } });
+  const cen2 = (await A.app('/api/oficina/pendientes')).data.items.find((x) => x.tipo === 'puerta' && x.id === pa.data?.id);
+  check('Aprobación con anexos: la Central ve lo anclado (solo lo que existe)', pa.status === 201 && cen2?.resumen?.anexos?.length === 2 && cen2 && Array.isArray(cen2.resumen.anexos) && !cen2.resumen.anexos.some((a) => a.k === 'no_existe'));
 }

@@ -114,7 +114,7 @@ export const ENTITIES = {
       else await historial(c, id, 'Actualizó la ficha del proyecto', 'bi-pencil');
     },
     async beforeDelete(c, before) {
-      const hijos = ['pm_puertas', 'pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos', 'pm_metodo', 'pm_solicitudes_oi', 'pm_ordenes_hist', 'pm_financiera', 'pm_oportunidad'];
+      const hijos = ['pm_puertas', 'pm_reuniones', 'pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos', 'pm_metodo', 'pm_solicitudes_oi', 'pm_ordenes_hist', 'pm_financiera', 'pm_oportunidad'];
       const keys = await all(c.env, 'SELECT archivo_key FROM pm_entregables WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id);
       for (const m of await all(c.env, 'SELECT archivo_key FROM pm_metodo WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id)) keys.push(m);
       // Archivos de los documentos del proyecto que no usa otro documento
@@ -286,7 +286,8 @@ export function routes(r) {
   r.put('/api/proyectos/:id/aplica', `tenant:${MOD}`, async (c) => json({ no_aplica: await definirAplica(c, c.params.id, (await readJson(c.req)).no_aplica) }));
   r.post('/api/proyectos/:id/puerta', `tenant:${MOD}`, async (c) => {
     await exigirEditar(c, c.params.id);
-    const g = await solicitarPuerta(c, c.params.id, (await readJson(c.req)).nota);
+    const b = await readJson(c.req);
+    const g = await solicitarPuerta(c, c.params.id, b.nota, b.anexos);
     await audit(c, `Solicitó el paso de etapa ${g.desde} → ${g.hacia}`, { modulo: MOD });
     return json(g, 201);
   });

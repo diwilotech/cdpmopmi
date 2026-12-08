@@ -96,7 +96,7 @@ window.PMDocs = (function () {
           <h2 class="modal-title h4 mb-0">${esc(d.titulo)}</h2><div class="small mt-1">${d.plantilla ? '<span class="badge text-bg-info">Plantilla PMI</span>' : `<span class="badge rounded-pill text-bg-${tono}">${el}</span>`} <span class="text-body-secondary">versión ${d.version} · ${esc(d.actualizado_por || d.autor || '')} · ${fecha(d.updated_at)}</span>${d.decision_por ? ` <span class="text-body-secondary">· ${d.estado === 'aprobado' ? 'aprobado' : 'revisado'} por ${esc(d.decision_por)}</span>` : ''}</div>
           ${d.decision_nota && d.estado === 'borrador' ? `<div class="alert alert-warning small py-1 px-2 mt-2 mb-0"><b>Observaciones:</b> ${esc(d.decision_nota)}</div>` : ''}</div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
         <div class="d-flex flex-wrap gap-2 px-3 pt-2">${acc.join('')}</div>
-        <div class="modal-body doc-fondo"><div class="doc-papel" data-papel>${D().html(d.bloques)}</div></div>`, { size: 'modal-xl modal-dialog-scrollable' });
+        <div class="modal-body doc-fondo"><div class="doc-papel" data-papel>${D().html(d.bloques)}</div></div>`, { size: 'modal-xl modal-dialog-scrollable modal-fullscreen-lg-down pm-doc-grande' });
       m.querySelector('[data-papel]').addEventListener('click', (e) => D().click(e, (i) => d.bloques[+i]));
       m.addEventListener('click', async (e) => {
         const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;

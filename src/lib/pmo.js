@@ -269,6 +269,10 @@ export const CATALOGO_INICIAL = [
 ];
 // Documentación necesaria por etapa (como en el programa original) y tipos de riesgo «Durante el proyecto»: se agregan también a negocios que ya existían
 export const CATALOGO_FLUJO = [
+  ['documento_req', 'Acta de reunión', 'DOC', null, 'ideacion'],
+  ['documento_req', 'Acta de reunión', 'DOC', null, 'factibilidad'],
+  ['documento_req', 'Acta de reunión', 'DOC', null, 'desarrollo'],
+  ['documento_req', 'Acta de reunión', 'DOC', null, 'cierre'],
   ['documento_req', 'Presentación puerta 1', 'PPT', null, 'ideacion'],
   ['documento_req', 'Plan de proyecto', 'DOC', null, 'ideacion'],
   ['documento_req', 'Documento de alcance', 'DOC', null, 'ideacion'],
