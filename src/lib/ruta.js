@@ -1,4 +1,4 @@
-// Ruta del proyecto: qué lleva cada etapa (Borrador → Ideación → Factibilidad → Desarrollo → Cierre → Terminado),
+// Aprobación por etapa (va dentro de cada sección del módulo documental de la ficha): qué lleva cada etapa (Borrador → Ideación → Factibilidad → Desarrollo → Cierre → Terminado),
 // qué no aplica (lo define la PMO al abrirlo, con motivo) y las puertas para pasar de etapa (las aprueba la PMO en la Central).
 // La puerta avisa lo que falta pero no bloquea: la PMO decide.
 import { HttpError } from './http.js';
@@ -6,25 +6,25 @@ import { one, all } from './crud.js';
 import { estadoFlujo, ESTADOS_FLUJO, parse, historial, exigirAprobar, anotarDecision } from './pmo.js';
 
 export const RUTA = ['borrador', 'ideacion', 'factibilidad', 'desarrollo', 'cierre', 'terminado'];
-export const ETAPA_NOMBRE = { borrador: 'Borrador (solicitud)', ideacion: 'Ideación', factibilidad: 'Factibilidad', desarrollo: 'Desarrollo (control de gestión)', cierre: 'Cierre', terminado: 'Terminado' };
+export const ETAPA_NOMBRE = { borrador: 'Borrador', ideacion: 'Ideación', factibilidad: 'Factibilidad', desarrollo: 'Desarrollo', cierre: 'Cierre', terminado: 'Terminado' };
 // k, etapa, nombre, sección de la ficha, ¿la PMO puede marcarlo «No aplica»?
 export const ITEMS = [
   ['datos', 'borrador', 'Datos del proyecto (descripción, objetivos, plataforma, objetivo estratégico y PM)', 'info', false],
   ['ponderacion', 'borrador', 'Ponderación de método, costo y tiempo', 'info', true],
-  ['docs_ideacion', 'ideacion', 'Documentos de ideación', 'ideacion', true],
-  ['oportunidad', 'ideacion', 'Riesgo de oportunidad perdida', 'financiera', true],
-  ['docs_factibilidad', 'factibilidad', 'Documentos de factibilidad', 'factibilidad', true],
+  ['docs_ideacion', 'ideacion', 'Documentos requeridos de ideación', 'ideacion', true],
+  ['docs_factibilidad', 'factibilidad', 'Documentos requeridos de factibilidad', 'factibilidad', true],
   ['financiera', 'factibilidad', 'Evaluación financiera (VPN, TIR, payback)', 'financiera', true],
-  ['costo', 'factibilidad', 'Costo general (presupuesto CAPEX/GCAPEX/OPEX por mes)', 'costo', true],
-  ['riesgo', 'factibilidad', 'Riesgos identificados', 'riesgo', true],
-  ['planeacion', 'factibilidad', 'Cronograma (planeación)', 'planeacion', true],
-  ['docs_desarrollo', 'desarrollo', 'Documentos de desarrollo', 'desarrollo', true],
-  ['equipo', 'desarrollo', 'Equipo asignado', 'equipo', true],
+  ['oportunidad', 'factibilidad', 'Riesgo de oportunidad perdida', 'financiera', true],
+  ['docs_desarrollo', 'desarrollo', 'Documentos requeridos de desarrollo', 'desarrollo', true],
+  ['costo', 'desarrollo', 'Costo general (presupuesto CAPEX/GCAPEX/OPEX por mes)', 'costo', true],
   ['ordenes', 'desarrollo', 'Órdenes internas aprobadas', 'ordenes', true],
-  ['avance', 'desarrollo', 'Tareas del cronograma terminadas', 'kanban', true],
-  ['entregables', 'desarrollo', 'Entregables aprobados', 'desarrollo', true],
+  ['planeacion', 'desarrollo', 'Planeación (cronograma)', 'planeacion', true],
+  ['avance', 'desarrollo', 'Kanban: tareas terminadas', 'kanban', true],
+  ['riesgo', 'desarrollo', 'Gestión de riesgos', 'riesgo', true],
   ['cambios', 'desarrollo', 'Control de cambios sin pendientes', 'cambios', true],
-  ['docs_cierre', 'cierre', 'Documentos de cierre (documento final)', 'cierre', true],
+  ['equipo', 'desarrollo', 'Equipo asignado', 'equipo', true],
+  ['entregables', 'desarrollo', 'Entregables aprobados', 'desarrollo', true],
+  ['docs_cierre', 'cierre', 'Documentos requeridos de cierre', 'cierre', true],
   ['acta', 'cierre', 'Borrador del acta de cierre', 'cierre', false],
   ['beneficios', 'cierre', 'Beneficios medidos', 'cierre', true],
   ['lecciones', 'cierre', 'Lecciones aprendidas', 'cierre', true],
@@ -39,7 +39,7 @@ export async function ruta(c, pid) {
   const q = (sql) => one(c.env, sql, B, p.id).then((r) => r || {});
   const [met, req, pms, op, fin, cos, rie, tar, rec, ord, ent, cam, ben, les, puertas] = await Promise.all([
     all(c.env, 'SELECT linea, LOWER(nombre) n FROM pm_metodo WHERE business_id = ? AND proyecto_id = ?', B, p.id),
-    all(c.env, "SELECT fase, LOWER(nombre) n FROM pm_catalogos WHERE business_id = ? AND tipo = 'documento_req' AND activo = 1", B),
+    all(c.env, "SELECT fase, nombre, detalle, LOWER(nombre) n FROM pm_catalogos WHERE business_id = ? AND tipo = 'documento_req' AND activo = 1 ORDER BY orden, id", B),
     q('SELECT COUNT(*) n FROM pm_proyecto_pms WHERE business_id = ? AND proyecto_id = ?'),
     q('SELECT COUNT(*) n FROM pm_oportunidad WHERE business_id = ? AND proyecto_id = ?'),
     q('SELECT COUNT(*) n FROM pm_financiera WHERE business_id = ? AND proyecto_id = ?'),
@@ -54,9 +54,11 @@ export async function ruta(c, pid) {
     q('SELECT COUNT(*) n FROM pm_lecciones WHERE business_id = ? AND proyecto_id = ?'),
     all(c.env, 'SELECT * FROM pm_puertas WHERE business_id = ? AND proyecto_id = ? ORDER BY id DESC', B, p.id),
   ]);
+  const faltan = {};
   const docs = (linea) => {
-    const tiene = new Set(met.filter((m) => m.linea === linea).map((m) => m.n)), pide = req.filter((r) => r.fase === linea).map((r) => r.n);
-    if (pide.length) { const k = pide.filter((n) => tiene.has(n)).length; return [k === pide.length, `${k} de ${pide.length} documentos requeridos`]; }
+    const tiene = new Set(met.filter((m) => m.linea === linea).map((m) => m.n)), pide = req.filter((r) => r.fase === linea);
+    faltan[`docs_${linea}`] = pide.filter((r) => !tiene.has(r.n)).map((r) => ({ nombre: r.nombre, tipo: r.detalle || 'DOC' }));
+    if (pide.length) { const k = pide.length - faltan[`docs_${linea}`].length; return [k === pide.length, `${k} de ${pide.length} documentos requeridos`]; }
     return [tiene.size > 0, tiene.size ? `${tiene.size} documento(s)` : 'Sin documentos'];
   };
   const cuenta = (n, txt) => [n > 0, n ? `${n} ${txt}` : 'Sin registrar'];
@@ -77,7 +79,7 @@ export async function ruta(c, pid) {
   const no = parse(p.no_aplica, {});
   const actual = estadoFlujo(p);
   const etapas = RUTA.filter((e) => e !== 'terminado').map((e) => {
-    const items = ITEMS.filter((x) => x[1] === e).map(([k, , nombre, seccion, opcional]) => ({ k, nombre, seccion, opcional, aplica: !(opcional && no[k] != null), motivo: no[k] ?? null, ok: estado[k][0], detalle: estado[k][1] }));
+    const items = ITEMS.filter((x) => x[1] === e).map(([k, , nombre, seccion, opcional]) => ({ k, nombre, seccion, opcional, aplica: !(opcional && no[k] != null), motivo: no[k] ?? null, ok: estado[k][0], detalle: estado[k][1], faltan: faltan[k] || null }));
     const cuentan = items.filter((x) => x.aplica);
     return { etapa: e, nombre: ETAPA_NOMBRE[e], items, completos: cuentan.filter((x) => x.ok).length, total: cuentan.length };
   });
@@ -111,7 +113,7 @@ export async function definirAplica(c, pid, noAplica) {
 // El PM (o la PMO) pide pasar a la siguiente etapa; queda el resumen de lo que lleva la etapa en ese momento.
 export async function solicitarPuerta(c, pid, nota) {
   const r = await ruta(c, pid);
-  if (!r.siguiente) throw new HttpError(400, 'El proyecto no está en una etapa de la ruta (está en pausa, cancelado o terminado)');
+  if (!r.siguiente) throw new HttpError(400, 'El proyecto está en pausa, cancelado o terminado: no hay etapa por aprobar');
   if (r.pendiente) throw new HttpError(409, `Ya hay una solicitud de paso a ${ETAPA_NOMBRE[r.pendiente.hacia]} esperando a la PMO`);
   const et = r.etapas.find((e) => e.etapa === r.actual);
   const resumen = { completos: et.completos, total: et.total, items: et.items.map(({ k, nombre, aplica, motivo, ok, detalle }) => ({ k, nombre, aplica, motivo, ok, detalle })) };
@@ -151,7 +153,7 @@ export async function decidirPuerta(c, id, { decision, nota, no_aplica }) {
 export async function puertasPendientes(c) {
   const rows = await all(c.env, "SELECT g.*, p.codigo, p.nombre FROM pm_puertas g JOIN pm_proyectos p ON p.id = g.proyecto_id AND p.business_id = g.business_id WHERE g.business_id = ? AND g.estado = 'pendiente'", c.businessId);
   return rows.map((g) => { const r = parse(g.resumen, { completos: 0, total: 0, items: [] }); const falta = r.items.filter((x) => x.aplica && !x.ok).map((x) => x.nombre.split(' (')[0]);
-    return { tipo: 'puerta', id: g.id, proyecto_id: g.proyecto_id, codigo: g.codigo, titulo: `Paso a ${ETAPA_NOMBRE[g.hacia]}`, detalle: `${r.completos} de ${r.total} listos${falta.length ? ` · falta: ${falta.join(', ')}` : ''}${g.solicitado_nombre ? ` · pidió ${g.solicitado_nombre}` : ''}${g.nota ? ` · «${g.nota.slice(0, 120)}»` : ''}`,
+    return { tipo: 'puerta', id: g.id, proyecto_id: g.proyecto_id, codigo: g.codigo, titulo: g.desde === 'borrador' ? 'Solicitud del proyecto (pasa a Ideación)' : `Aprobación de ${ETAPA_NOMBRE[g.desde]} (pasa a ${ETAPA_NOMBRE[g.hacia]})`, detalle: `${r.completos} de ${r.total} listos${falta.length ? ` · falta: ${falta.join(', ')}` : ''}${g.solicitado_nombre ? ` · pidió ${g.solicitado_nombre}` : ''}${g.nota ? ` · «${g.nota.slice(0, 120)}»` : ''}`,
       fecha: g.created_at ? new Date(g.created_at).toISOString().slice(0, 10) : null, desde: g.desde, hacia: g.hacia, resumen: r };
   });
 }

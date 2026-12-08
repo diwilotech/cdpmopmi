@@ -7,7 +7,7 @@ DW.ready.then(async (me) => {
   const view = document.querySelector('[data-view]'), seg = document.querySelector('[data-seg]'), acc = document.querySelector('[data-acciones]');
   const V = await PM.viz();
   const RO = me.business.readOnly;
-  const TIPOS = { puerta: ['Pasos de etapa', 'bi-signpost-split', 'Paso de etapa'], proyecto: ['Proyectos', 'bi-kanban', 'Proyecto en propuesta'], orden: ['Órdenes internas', 'bi-clipboard2-check', 'Orden interna'], solicitud: ['Solicitudes de OI', 'bi-cash-coin', 'Solicitud de orden interna'], cambio: ['Cambios', 'bi-arrow-left-right', 'Solicitud de cambio'],
+  const TIPOS = { puerta: ['Aprobación de etapa', 'bi-patch-check', 'Aprobación de etapa'], proyecto: ['Proyectos', 'bi-kanban', 'Proyecto en propuesta'], orden: ['Órdenes internas', 'bi-clipboard2-check', 'Orden interna'], solicitud: ['Solicitudes de OI', 'bi-cash-coin', 'Solicitud de orden interna'], cambio: ['Cambios', 'bi-arrow-left-right', 'Solicitud de cambio'],
     entregable: ['Entregables', 'bi-file-earmark-check', 'Entregable en revisión'], documento: ['Documentos', 'bi-journal-text', 'Documento en revisión'], cierre: ['Cierres', 'bi-flag', 'Acta de cierre'] };
   const DESC_PMO = { apoyo: 'Da plantillas, buenas prácticas, capacitación y lecciones aprendidas. Los proyectos deciden si las usan. Control bajo.',
     control: 'Apoya y además exige cumplimiento: metodología, informes, revisiones de fase y auditorías. Control medio (el más común).',
@@ -153,7 +153,7 @@ DW.ready.then(async (me) => {
   }
   function ver(x) {
     if (x.tipo === 'documento') { location.href = `/staff/documentos.html#d=${x.id}`; return; }
-    if (x.tipo === 'puerta') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=ruta`; return; }
+    if (x.tipo === 'puerta') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=${x.desde === 'borrador' ? 'ideacion' : x.desde}`; return; }
     if (x.tipo === 'proyecto' || x.tipo === 'cierre') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}`; return; }
     const tab = { orden: 'ordenes', cambio: 'cambios', entregable: 'entregables', solicitud: 'ordenes' }[x.tipo];
     location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=${tab}`;

@@ -18,7 +18,7 @@
     cambios: ['bi-arrow-left-right', 'Control de cambios', 'Documenta y aprueba cualquier modificación al alcance, cronograma o presupuesto del proyecto, de manera estructurada y evitando desviaciones inesperadas.'],
   };
   const MENU = [
-    ['Módulos del proyecto', [['ruta', 'Ruta del proyecto', 'bi-signpost-split'], ['ideacion', 'Ideación', 'bi-lightbulb'], ['factibilidad', 'Factibilidad', 'bi-check2-circle'], ['desarrollo', 'Desarrollo', 'bi-code-slash'], ['cierre', 'Cierre', 'bi-flag']]],
+    ['Módulo documental', [['ideacion', 'Ideación', 'bi-lightbulb'], ['factibilidad', 'Factibilidad', 'bi-check2-circle'], ['desarrollo', 'Desarrollo', 'bi-code-slash'], ['cierre', 'Cierre', 'bi-flag']]],
     ['Costos', [['costo', 'Costo general', 'bi-currency-dollar', 'planificacion'], ['ordenes', 'Órdenes internas', 'bi-file-earmark-text', 'oficina'], ['financiera', 'Evaluación financiera', 'bi-graph-up-arrow']]],
     ['Tiempos', [['planeacion', 'Planeación', 'bi-calendar3', 'planificacion'], ['kanban', 'Kanban', 'bi-kanban', 'planificacion']]],
     ['Gestión', [['riesgo', 'Riesgo', 'bi-exclamation-triangle', 'control'], ['cambios', 'Control de cambios', 'bi-arrow-left-right']]],
@@ -65,7 +65,7 @@
     const V = await PM.viz();
     const me = window.DW?.me || {};
     const activos = new Set(me.modules.map((m) => m.id));
-    let sec = new URLSearchParams(location.hash.slice(1)).get('t') || 'ruta';
+    let sec = new URLSearchParams(location.hash.slice(1)).get('t') || '';
     host.innerHTML = '<div data-sk></div>'; V?.esqueleto(host.querySelector('[data-sk]'), 4);
     let f, cat;
     const cargar = async () => { [f, cat] = await Promise.all([api(`/api/proyectos/${id}/ficha`), PM.todo()]); };
@@ -75,7 +75,7 @@
     const SEC_NO = { riesgo: ['riesgo'], cambios: ['cambios'], ordenes: ['ordenes'], equipo: ['equipo'], planeacion: ['planeacion'], kanban: ['avance'], costo: ['costo'], financiera: ['financiera', 'oportunidad'] };
     const oculta = (k) => { const no = (() => { try { return JSON.parse(f.proyecto.no_aplica || '{}'); } catch { return {}; } })(); return !!SEC_NO[k] && SEC_NO[k].every((x) => x in no); };
     let menu;
-    const armarMenu = () => { menu = MENU.map(([g, items]) => [g, items.filter((x) => (!x[3] || activos.has(x[3])) && !oculta(x[0]))]).filter(([, items]) => items.length); if (!menu.some(([, items]) => items.some((x) => x[0] === sec))) sec = 'ruta'; };
+    const armarMenu = () => { menu = MENU.map(([g, items]) => [g, items.filter((x) => (!x[3] || activos.has(x[3])) && !oculta(x[0]))]).filter(([, items]) => items.length); if (!menu.some(([, items]) => items.some((x) => x[0] === sec))) sec = ['ideacion', 'factibilidad', 'desarrollo', 'cierre'].includes(f.proyecto.estado_flujo) ? f.proyecto.estado_flujo : f.proyecto.estado_flujo === 'terminado' ? 'cierre' : 'ideacion'; };
     armarMenu();
 
     function pintarMarco() {
@@ -85,7 +85,7 @@
         <nav class="pmf-nav pm-noprint" aria-label="Módulos del proyecto">${menu.map(([g, items]) => `<div class="g">${esc(g)}</div>${items.map(([k, l, i]) => `<button type="button" data-sec="${k}" class="${k === sec ? 'on' : ''}"><i class="bi ${i}"></i>${esc(l)}</button>`).join('')}`).join('')}</nav>
         <div class="pmf-main">
           <div class="pm-head mb-1"><div class="d-flex flex-wrap align-items-center gap-2">${volver ? '<button class="btn btn-sm btn-light pm-noprint" data-volver aria-label="Volver a la lista"><i class="bi bi-arrow-left"></i></button>' : ''}<div><h2 class="mb-0">${esc(p.nombre)}</h2><div class="small text-body-secondary">${PM.proyMeta(p).map(esc).join(' · ')}</div></div>
-            ${ed() && f.puede_aprobar ? `<div class="input-group input-group-sm w-auto pm-noprint" title="Cambio manual de la PMO (el PM lo pide en Ruta del proyecto)"><span class="input-group-text">Estado</span><select class="form-select form-select-sm" data-estado aria-label="Estado del proyecto">${Object.entries(f.estados).map(([k, l]) => `<option value="${k}" ${k === p.estado_flujo ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="btn btn-outline-primary" data-g-estado title="Guardar estado" aria-label="Guardar estado"><i class="bi bi-save"></i></button></div>` : `<span class="badge rounded-pill text-bg-primary">${esc(f.estados[p.estado_flujo])}</span>`}${PM.semaforo(f.ind)}</div>
+            ${ed() && f.puede_aprobar ? `<div class="input-group input-group-sm w-auto pm-noprint" title="Cambio manual de la PMO (el PM pide la aprobación en cada etapa)"><span class="input-group-text">Estado</span><select class="form-select form-select-sm" data-estado aria-label="Estado del proyecto">${Object.entries(f.estados).map(([k, l]) => `<option value="${k}" ${k === p.estado_flujo ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><button class="btn btn-outline-primary" data-g-estado title="Guardar estado" aria-label="Guardar estado"><i class="bi bi-save"></i></button></div>` : `<span class="badge rounded-pill text-bg-primary">${esc(f.estados[p.estado_flujo])}</span>`}${PM.semaforo(f.ind)}</div>
             <div class="d-flex flex-wrap gap-2 pm-noprint">${ed() ? '<button class="btn btn-sm btn-outline-secondary" data-pms><i class="bi bi-people me-1"></i>PM</button><button class="btn btn-sm btn-outline-secondary" data-editar><i class="bi bi-pencil me-1"></i>Editar</button>' : ''}
               <button class="btn btn-sm btn-outline-success" data-prog><i class="bi bi-bar-chart-line me-1"></i>Progreso</button><button class="btn btn-sm btn-outline-primary" data-informe><i class="bi bi-printer me-1"></i>Informe</button></div></div>
           <div class="pmf-info"><div><span>Plataforma:</span> ${esc(p.plataforma || '—')}</div><div><span>Distribución estratégica:</span> ${esc(p.distribucion || '—')}</div>
@@ -149,7 +149,6 @@
       if (k === 'kanban') return kanban(cuerpo);
       if (k === 'riesgo') return riesgo(cuerpo);
       if (k === 'info') return info(cuerpo);
-      if (k === 'ruta') return rutaSec(cuerpo);
       if (k === 'equipo') { cuerpo.innerHTML = cab('bi-people', 'Equipo del proyecto', 'Personas, rol, dedicación y fechas.') + '<div data-t></div>'; return PM.tabla(cuerpo.querySelector('[data-t]'), 'recursos', { proyectoId: id, editable: ed(), onChanged: refrescar }); }
       if (k === 'auditorias') { cuerpo.innerHTML = cab('bi-clipboard-check', 'Revisión PMO (auditoría)', 'Revisiones de la PMO al proyecto: calidad, proceso o cumplimiento de la metodología, con sus hallazgos.') + '<div data-t></div>'; return PM.tabla(cuerpo.querySelector('[data-t]'), 'auditorias', { proyectoId: id, editable: ed(), onChanged: refrescar }); }
       if (k === 'historial') {
@@ -160,53 +159,68 @@
     }
 
     // ---------- Ideación · Factibilidad · Desarrollo · Cierre · Cambios: documentación necesaria ----------
-    // ---------- Ruta del proyecto: qué lleva cada etapa, qué no aplica (PMO) y la puerta para pasar de etapa ----------
-    async function rutaSec(cuerpo) {
-      const r = await api(`/api/proyectos/${id}/ruta`);
-      const PASOS = ['borrador', 'ideacion', 'factibilidad', 'desarrollo', 'cierre', 'terminado'];
-      const iAct = PASOS.indexOf(r.actual);
-      const COL = { borrador: '#64748b', ideacion: '#0ea5e9', factibilidad: '#6366f1', desarrollo: '#14b8a6', cierre: '#f59e0b', terminado: '#16a34a' };
-      const pmo = r.puede_aprobar && !me.business?.readOnly;
-      const stepper = `<div class="d-flex flex-wrap align-items-center gap-1 mb-3">${PASOS.map((e, i) => `<div class="d-flex align-items-center gap-1"><span class="badge rounded-pill px-3 py-2 ${i === iAct ? '' : i < iAct ? 'text-bg-light border' : 'text-bg-light border text-body-secondary fw-normal'}" style="${i === iAct ? `background:${COL[e]};color:#fff` : ''}">${i < iAct ? '<i class="bi bi-check2 me-1"></i>' : ''}${esc(r.nombres[e].split(' (')[0])}</span>${i < PASOS.length - 1 ? '<i class="bi bi-chevron-right text-body-secondary small"></i>' : ''}</div>`).join('')}
-        ${r.en_ruta ? '' : `<span class="badge text-bg-warning ms-2">${esc(r.actual_nombre)}</span>`}</div>`;
-      const fila = (x) => `<li class="list-group-item d-flex align-items-start gap-2 ${x.aplica ? '' : 'text-body-secondary'}" data-k="${x.k}">
+    // ---------- Aprobación de la etapa (dentro de Ideación, Factibilidad, Desarrollo y Cierre) ----------
+    // Lo que falta para aprobar la etapa (documentos requeridos y, en desarrollo, planeación, kanban, costo, riesgos…),
+    // lo que la PMO marca «No aplica» y la solicitud de aprobación que llega a la Central.
+    const COL_ET = { borrador: '#64748b', ideacion: '#0ea5e9', factibilidad: '#6366f1', desarrollo: '#14b8a6', cierre: '#f59e0b', terminado: '#16a34a' };
+    async function aprobacionEtapa(box, linea) {
+      let r;
+      try { r = await api(`/api/proyectos/${id}/ruta`); } catch (x) { box.innerHTML = ''; return; }
+      const pmo = r.puede_aprobar && !me.business?.readOnly, puede = r.editable && !me.business?.readOnly;
+      const et = r.etapas.find((e) => e.etapa === linea), sol = linea === 'ideacion' ? r.etapas.find((e) => e.etapa === 'borrador') : null;
+      const esActual = r.actual === linea || (linea === 'ideacion' && r.actual === 'borrador');
+      const orden = ['borrador', 'ideacion', 'factibilidad', 'desarrollo', 'cierre', 'terminado'];
+      const superada = orden.indexOf(r.actual) > orden.indexOf(linea) && r.en_ruta;
+      const fila = (x) => `<li class="list-group-item ${x.aplica ? '' : 'text-body-secondary'}"><div class="d-flex align-items-start gap-2">
           <i class="bi ${!x.aplica ? 'bi-dash-circle' : x.ok ? 'bi-check-circle-fill text-success' : 'bi-circle text-warning'} mt-1"></i>
-          <div class="flex-grow-1"><a href="#" class="text-reset text-decoration-none" data-ir="${x.seccion}">${esc(x.nombre)}</a>
-            <div class="small text-body-secondary">${x.aplica ? esc(x.detalle) : `No aplica — ${esc(x.motivo || '')}`}</div></div>
-          ${pmo && x.opcional ? `<div class="form-check form-switch m-0" title="¿Aplica en este proyecto?"><input class="form-check-input" type="checkbox" data-aplica="${x.k}" ${x.aplica ? 'checked' : ''} aria-label="Aplica"></div>` : ''}</li>`;
-      const tarjetaEt = (e) => { const i = PASOS.indexOf(e.etapa), cur = i === iAct, pct = e.total ? Math.round((e.completos / e.total) * 100) : 100;
-        return `<div class="dw-card p-0 mb-3" style="border-top:4px solid ${COL[e.etapa]}${cur ? `;box-shadow:0 0 0 2px ${COL[e.etapa]}33` : ''}">
-          <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom"><b class="flex-grow-1">${esc(e.nombre)}${cur ? ' <span class="badge text-bg-primary ms-1">Etapa actual</span>' : i < iAct ? ' <span class="badge text-bg-success ms-1">Superada</span>' : ''}</b>
-            <span class="small text-body-secondary">${e.completos} de ${e.total} listos</span><div class="progress" style="width:90px;height:6px"><div class="progress-bar" style="width:${pct}%;background:${COL[e.etapa]}"></div></div></div>
-          <ul class="list-group list-group-flush">${e.items.map(fila).join('')}</ul></div>`; };
-      const pen = r.pendiente;
-      const puerta = !r.siguiente ? '' : pen
-        ? `<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2"><i class="bi bi-hourglass-split"></i><div class="flex-grow-1"><b>Solicitud de paso a ${esc(r.nombres[pen.hacia])}</b> enviada el ${esc(new Date(pen.created_at).toISOString().slice(0, 10))}${pen.solicitado_nombre ? ` por ${esc(pen.solicitado_nombre)}` : ''} · ${pen.resumen?.completos ?? 0} de ${pen.resumen?.total ?? 0} listos. Espera la decisión de la PMO.${pen.nota ? `<div class="small">«${esc(pen.nota)}»</div>` : ''}</div>
-            ${pmo ? '<button class="btn btn-sm btn-success" data-dec="aprobado"><i class="bi bi-check2 me-1"></i>Aprobar paso</button><button class="btn btn-sm btn-outline-danger" data-dec="rechazado"><i class="bi bi-x me-1"></i>No aprobar</button>' : ''}</div>`
-        : r.editable && !me.business?.readOnly ? `<div class="dw-card d-flex flex-wrap align-items-center gap-2 mb-3"><i class="bi bi-signpost-split fs-4" style="color:${COL[r.siguiente]}"></i><div class="flex-grow-1"><b>Pasar a ${esc(r.nombres[r.siguiente])}</b><div class="small text-body-secondary">La solicitud llega a la Central de aprobaciones con lo que está listo y lo que falta de ${esc(r.nombres[r.actual])}; la PMO decide.</div></div>
-            <button class="btn btn-primary btn-sm" data-pedir><i class="bi bi-send me-1"></i>Solicitar paso a ${esc(r.nombres[r.siguiente].split(' (')[0])}</button></div>` : '';
-      const hist = r.puertas.filter((x) => x.estado !== 'pendiente');
-      cuerpo.innerHTML = cab('bi-signpost-split', 'Ruta del proyecto', 'Lo que lleva el proyecto en cada etapa. La PMO marca lo que no aplica; para pasar de etapa se pide la aprobación de la PMO.')
-        + stepper + puerta
-        + (pmo ? '<div class="small text-body-secondary mb-2"><i class="bi bi-toggles me-1"></i>Como PMO, usa el interruptor de cada ítem para marcar si aplica en este proyecto (lo que no aplica sale del menú y no cuenta).</div>' : '')
-        + `<div class="row g-3"><div class="col-lg-6">${r.etapas.slice(0, 3).map(tarjetaEt).join('')}</div><div class="col-lg-6">${r.etapas.slice(3).map(tarjetaEt).join('')}
-          ${hist.length ? `<div class="dw-card"><b class="small">Decisiones de paso</b><ul class="small mb-0 mt-1">${hist.map((x) => `<li><i class="bi ${x.estado === 'aprobado' ? 'bi-check2-circle text-success' : x.estado === 'anulada' ? 'bi-slash-circle text-body-secondary' : 'bi-x-circle text-danger'} me-1"></i>${esc(r.nombres[x.desde].split(' (')[0])} → ${esc(r.nombres[x.hacia].split(' (')[0])} · ${x.estado}${x.decision_por ? ` por ${esc(x.decision_por)}` : ''}${x.decision_en ? ` el ${esc(x.decision_en)}` : ''}${x.decision_nota ? ` — ${esc(x.decision_nota)}` : ''}</li>`).join('')}</ul></div>` : ''}</div></div>`;
-      cuerpo.querySelectorAll('[data-ir]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); if (!oculta(a.dataset.ir)) ir(a.dataset.ir); }));
-      cuerpo.querySelectorAll('[data-aplica]').forEach((sw) => sw.addEventListener('change', async () => {
+          <div class="flex-grow-1">${x.seccion !== linea && !oculta(x.seccion) ? `<a href="#" class="text-reset" data-ir="${x.seccion}">${esc(x.nombre)}</a>` : esc(x.nombre)}
+            <div class="small text-body-secondary">${x.aplica ? esc(x.detalle) : `No aplica — ${esc(x.motivo || '')}`}</div>
+            ${x.aplica && x.faltan?.length ? `<div class="d-flex flex-wrap gap-1 mt-1">${x.faltan.map((d) => `<span class="badge rounded-pill text-bg-light border fw-normal d-inline-flex align-items-center gap-1 py-1">${esc(d.nombre)} <span class="text-body-secondary">(${esc(d.tipo)})</span>${puede ? `<button type="button" class="btn btn-sm btn-link p-0 ms-1" data-crear="${esc(d.nombre)}" data-tipo="${esc(d.tipo)}" title="Crear o registrar este documento" aria-label="Crear ${esc(d.nombre)}"><i class="bi bi-plus-circle"></i></button>` : ''}</span>`).join('')}</div>` : ''}</div>
+          ${pmo && x.opcional ? `<div class="form-check form-switch m-0" title="¿Aplica en este proyecto?"><input class="form-check-input" type="checkbox" data-aplica="${x.k}" ${x.aplica ? 'checked' : ''} aria-label="Aplica"></div>` : ''}</div></li>`;
+      const pen = r.pendiente && (r.pendiente.desde === linea || (linea === 'ideacion' && r.pendiente.desde === 'borrador')) ? r.pendiente : null;
+      const grupo = (e, titulo) => `<div class="px-3 pt-2 small fw-semibold text-body-secondary">${titulo} · ${e.completos} de ${e.total} listos</div><ul class="list-group list-group-flush">${e.items.map(fila).join('')}</ul>`;
+      const desde = r.actual === 'borrador' && linea === 'ideacion' ? 'borrador' : linea;
+      const hacia = orden[orden.indexOf(desde) + 1];
+      const nomPaso = desde === 'borrador' ? 'Enviar la solicitud del proyecto (pasa a Ideación)' : `Solicitar aprobación de ${r.nombres[linea]} (pasa a ${r.nombres[hacia]})`;
+      const pie = pen ? `<div class="alert alert-warning m-3 mb-3 d-flex flex-wrap align-items-center gap-2"><i class="bi bi-hourglass-split"></i><div class="flex-grow-1"><b>Esperando aprobación de la PMO</b> desde el ${esc(new Date(pen.created_at).toISOString().slice(0, 10))}${pen.solicitado_nombre ? ` · pidió ${esc(pen.solicitado_nombre)}` : ''} · ${pen.resumen?.completos ?? 0} de ${pen.resumen?.total ?? 0} listos${pen.nota ? `<div class="small">«${esc(pen.nota)}»</div>` : ''}</div>
+            ${pmo ? '<button class="btn btn-sm btn-success" data-dec="aprobado"><i class="bi bi-check2 me-1"></i>Aprobar</button><button class="btn btn-sm btn-outline-danger" data-dec="rechazado">No aprobar</button>' : ''}</div>`
+        : esActual && puede && r.siguiente ? `<div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-top"><div class="small text-body-secondary flex-grow-1">Se envía a la Central de aprobaciones con lo que está listo y lo que falta; la PMO decide.</div><button class="btn btn-sm btn-primary" data-pedir><i class="bi bi-send me-1"></i>${esc(nomPaso)}</button></div>`
+        : superada ? '<div class="px-3 py-2 border-top small text-success"><i class="bi bi-check2-circle me-1"></i>Etapa aprobada.</div>' : '';
+      const hist = r.puertas.filter((x) => x.estado !== 'pendiente' && (x.desde === linea || (linea === 'ideacion' && x.desde === 'borrador')));
+      box.innerHTML = `<div class="dw-card p-0 mb-3" style="border-left:4px solid ${COL_ET[linea]}">
+        <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom"><i class="bi bi-patch-check" style="color:${COL_ET[linea]}"></i><b class="flex-grow-1">Para aprobar ${esc(r.nombres[linea])}</b>
+          ${esActual ? '<span class="badge text-bg-primary">Etapa actual</span>' : superada ? '<span class="badge text-bg-success">Aprobada</span>' : '<span class="badge text-bg-light border">Próxima</span>'}
+          <div class="progress" style="width:110px;height:6px" title="${et.completos} de ${et.total}"><div class="progress-bar" style="width:${et.total ? Math.round((et.completos / et.total) * 100) : 100}%;background:${COL_ET[linea]}"></div></div></div>
+        ${sol && r.actual === 'borrador' ? grupo(sol, 'Solicitud del proyecto') : ''}${grupo(et, sol && r.actual === 'borrador' ? 'Ideación' : 'Lo que lleva')}
+        ${pmo ? '<div class="px-3 pb-2 small text-body-secondary"><i class="bi bi-toggles me-1"></i>PMO: apaga lo que no aplica en este proyecto (sale del menú y no cuenta).</div>' : ''}
+        ${pie}${hist.length ? `<div class="px-3 pb-2 small">${hist.map((x) => `<div><i class="bi ${x.estado === 'aprobado' ? 'bi-check2-circle text-success' : x.estado === 'anulada' ? 'bi-slash-circle' : 'bi-x-circle text-danger'} me-1"></i>${x.estado === 'aprobado' ? 'Aprobada' : x.estado === 'anulada' ? 'Anulada' : 'No aprobada'}${x.decision_por ? ` por ${esc(x.decision_por)}` : ''}${x.decision_en ? ` el ${esc(x.decision_en)}` : ''}${x.decision_nota ? ` — ${esc(x.decision_nota)}` : ''}</div>`).join('')}</div>` : ''}</div>`;
+      box.querySelectorAll('[data-ir]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); ir(a.dataset.ir); }));
+      box.querySelectorAll('[data-aplica]').forEach((sw) => sw.addEventListener('change', async () => {
         const no = { ...r.no_aplica };
         if (sw.checked) delete no[sw.dataset.aplica];
         else { const out = await C.form({ title: 'No aplica en este proyecto', fields: [{ k: 'motivo', label: '¿Por qué no aplica?', required: true, full: true }] }); if (!out) { sw.checked = true; return; } no[sw.dataset.aplica] = out.motivo; }
-        await guardar(() => api(`/api/proyectos/${id}/aplica`, { method: 'PUT', body: { no_aplica: no } }), 'Ruta actualizada');
+        await guardar(() => api(`/api/proyectos/${id}/aplica`, { method: 'PUT', body: { no_aplica: no } }), 'Actualizado');
       }));
-      cuerpo.querySelector('[data-pedir]')?.addEventListener('click', async () => {
-        const et = r.etapas.find((e) => e.etapa === r.actual), falta = et.items.filter((x) => x.aplica && !x.ok);
-        const out = await C.form({ title: `Solicitar paso a ${r.nombres[r.siguiente]}`, fields: [{ k: 'nota', label: falta.length ? `Faltan ${falta.length}: ${falta.map((x) => x.nombre.split(' (')[0]).join(', ')}. Explica a la PMO (opcional)` : 'Todo listo. Nota para la PMO (opcional)', type: 'long', full: true }] });
+      // Crear el documento requerido que falta: en la app (editor) o registrarlo con su enlace (carpeta externa)
+      box.querySelectorAll('[data-crear]').forEach((b) => b.addEventListener('click', async () => {
+        const nombre = b.dataset.crear, tipo = { PPT: 'PPT', XLSX: 'XLSX', PDF: 'PDF', DOC: 'DOC' }[b.dataset.tipo] || 'DOC';
+        if (enApp()) {
+          const rr = await guardar(() => api('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: id, linea, nombre } }), 'Documento creado');
+          if (rr?.documento_id) await docApp(rr.documento_id, true);
+        } else {
+          const out = await C.form({ title: `Registrar · ${nombre}`, fields: [{ k: 'enlace', label: `Enlace en ${provDocs()}`, type: 'url', placeholder: 'https://', required: true, full: true }] });
+          if (out) await guardar(() => api('/api/flujo/metodo', { method: 'POST', body: { proyecto_id: id, linea, nombre, tipo, enlace: out.enlace } }), 'Documento registrado');
+        }
+      }));
+      box.querySelector('[data-pedir]')?.addEventListener('click', async () => {
+        const falta = [...(sol && r.actual === 'borrador' ? sol.items : et.items)].filter((x) => x.aplica && !x.ok);
+        const out = await C.form({ title: nomPaso, fields: [{ k: 'nota', label: falta.length ? `Faltan ${falta.length}: ${falta.map((x) => x.nombre.split(' (')[0]).join(', ')}. Nota para la PMO (opcional)` : 'Todo listo. Nota para la PMO (opcional)', type: 'long', full: true }] });
         if (out) await guardar(() => api(`/api/proyectos/${id}/puerta`, { method: 'POST', body: { nota: out.nota } }), 'Solicitud enviada a la Central de aprobaciones');
       });
-      cuerpo.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', async () => {
+      box.querySelectorAll('[data-dec]').forEach((b) => b.addEventListener('click', async () => {
         const no = b.dataset.dec === 'rechazado';
-        const out = await C.form({ title: no ? 'No aprobar el paso' : `Aprobar paso a ${r.nombres[pen.hacia]}`, fields: [{ k: 'nota', label: no ? '¿Qué debe completar?' : 'Nota (opcional)', type: 'long', required: no, full: true }] });
-        if (out) await guardar(() => api('/api/oficina/decidir', { method: 'POST', body: { tipo: 'puerta', id: pen.id, decision: b.dataset.dec, nota: out.nota } }), no ? 'Paso no aprobado' : 'Paso aprobado');
+        const out = await C.form({ title: no ? 'No aprobar' : `Aprobar ${r.nombres[pen.desde]}`, fields: [{ k: 'nota', label: no ? '¿Qué debe completar?' : 'Nota (opcional)', type: 'long', required: no, full: true }] });
+        if (out) await guardar(() => api('/api/oficina/decidir', { method: 'POST', body: { tipo: 'puerta', id: pen.id, decision: b.dataset.dec, nota: out.nota } }), no ? 'No aprobado' : 'Aprobado');
       }));
     }
 
@@ -229,7 +243,8 @@
       const tiene = new Set(docs.map((d) => d.nombre.toLowerCase()));
       const prom = docs.length ? Math.round(docs.reduce((s, d) => s + (d.calificacion || 0), 0) / docs.length) : 0;
       const nombreEtapa = linea === 'cambios' ? 'Control de Cambios' : titulo.replace(' del proyecto', '');
-      cuerpo.innerHTML = cab(icono, titulo, texto) + (req.length ? `<ul class="pmf-req">${req.map((x) => `<li class="${tiene.has(x.nombre.toLowerCase()) ? 'ok' : ''}">(${esc(x.detalle || 'DOC')}) ${esc(x.nombre)}${tiene.has(x.nombre.toLowerCase()) ? ' <i class="bi bi-check2"></i>' : ''}</li>`).join('')}</ul>` : '')
+      const conAprob = ['ideacion', 'factibilidad', 'desarrollo', 'cierre'].includes(linea);
+      cuerpo.innerHTML = cab(icono, titulo, texto) + (conAprob ? '<div data-aprob></div>' : '') + (!conAprob && req.length ? `<ul class="pmf-req">${req.map((x) => `<li class="${tiene.has(x.nombre.toLowerCase()) ? 'ok' : ''}">(${esc(x.detalle || 'DOC')}) ${esc(x.nombre)}${tiene.has(x.nombre.toLowerCase()) ? ' <i class="bi bi-check2"></i>' : ''}</li>`).join('')}</ul>` : '')
         + tarjeta(`<i class="bi ${icono} me-1"></i>Tabla de ${esc(nombreEtapa)} para gestionar el Método <span class="badge text-bg-light ms-2">${prom}%</span>`, '#5b8def',
           docs.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0" data-dt="off"><thead><tr><th>Documento</th><th>Descripción</th><th>Observaciones</th><th style="width:220px">Estado/Calificación</th></tr></thead><tbody>${docs.map((d) => `<tr data-id="${d.id}">
             <td class="text-nowrap">${d.documento_id ? `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-a="leer"><i class="bi bi-journal-text"></i> Documento de la app</button>` : d.archivo_key ? `<a href="/api/flujo/metodo/${d.id}/archivo" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(d.archivo_nombre || 'Archivo')}</a>` : d.enlace ? `<a href="${esc(d.enlace)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-link-45deg"></i> Link ${esc(d.tipo)}</a>` : `<span class="text-body-secondary small">Sin enlace (${esc(d.tipo)})</span>`}</td>
@@ -240,6 +255,7 @@
           { botones: carpetaBtn() + (enApp() && ed() ? btnH('data-nota', 'bi-journal-plus', 'Crear documento') : '') + btnH('data-add', 'bi-file-earmark-plus', 'Añadir enlace') + (enApp() ? btnH('data-up', 'bi-upload', 'Subir archivo') : ''), pie: `Registra y consulta la documentación clave de la etapa de ${esc(nombreEtapa.toLowerCase())}.` })
         + '<input type="file" hidden data-file accept=".pdf,.docx,.xlsx,.pptx,image/*">'
         + (linea === 'cambios' && activos.has('control') ? `<h3 class="h6 mt-3">Solicitudes de cambio</h3><div data-cambios></div>` : '');
+      if (conAprob) await aprobacionEtapa(cuerpo.querySelector('[data-aprob]'), linea);
       const file = cuerpo.querySelector('[data-file]');
       let destino = null;
       const subir = async (docId, archivo) => {
