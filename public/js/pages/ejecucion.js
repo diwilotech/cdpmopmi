@@ -27,7 +27,7 @@ DW.ready.then(async (me) => {
       cuerpo.querySelector('[data-p]').innerHTML = t.proximas.map(fila).join('') || '<p class="small text-body-secondary mb-0">Sin tareas próximas.</p>';
       const cod = (id) => L.proyectos.find((p) => p.id === id)?.codigo || '';
       const puede = (x) => !me.business.readOnly && !!L.proyectos.find((p) => p.id === x)?.editable;
-      if (!tareas.length) return V.vacio(cuerpo.querySelector('[data-k]'), { icono: 'bi-list-check', titulo: 'Sin tareas', texto: 'Las tareas se crean en Planificación → Tiempo o en la ficha del proyecto.' });
+      if (!tareas.length) return V.vacio(cuerpo.querySelector('[data-k]'), { icono: 'bi-list-check', titulo: 'Sin tareas', texto: 'Las tareas se crean en la Planeación de cada proyecto.' });
       V.kanban(cuerpo.querySelector('[data-k]'), {
         columnas: Object.entries(PM.T_TAREA).map(([e, [l]]) => ({ id: e, titulo: l, items: tareas.filter((x) => x.estado === e).map((x) => ({ id: String(x.id), titulo: x.nombre, detalle: `${pid ? '' : `${cod(x.proyecto_id)} · `}${x.responsable || 'Sin responsable'}${x.fin ? ` · ${C.day(x.fin)}` : ''}`, etiqueta: `${x.estado === 'hecha' ? 100 : x.avance}%` })) })),
         mover: async (id, desde, hasta) => {

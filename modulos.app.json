@@ -110,7 +110,8 @@
       "icono": "bi-calendar-range",
       "menu": {
         "ruta": "/staff/planificacion.html",
-        "orden": 30
+        "orden": 30,
+        "oculto": true
       },
       "permisos": {
         "ver": "staff",

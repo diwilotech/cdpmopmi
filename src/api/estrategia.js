@@ -42,7 +42,7 @@ export function routes(r) {
       criterios: crit,
       objetivos: objs.map((o) => { const ps = de((p) => p.objetivo_id === o.id); return { ...o, proyectos: ps.length, activos: ps.filter((p) => ACTIVOS.includes(p.estado)).length, presupuesto: ps.reduce((s, p) => s + (I(p).bac || 0), 0), avance_proyectos: prom(ps) }; }),
       portafolios: ports.map((x) => { const ps = de((p) => p.portafolio_id === x.id || p.programa_id === x.id); return { ...x, proyectos: ps.length, comprometido: ps.reduce((s, p) => s + (I(p).bac || 0), 0), ejecutado: ps.reduce((s, p) => s + (I(p).ac || 0), 0), avance_proyectos: prom(ps), salud: (() => { const v = ps.map((p) => I(p).salud).filter((y) => y != null); return v.length ? Math.round(v.reduce((s, y) => s + y, 0) / v.length) : null; })() }; }),
-      ranking: vivos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, presupuesto: I(p).bac, prioridad: p.prioridad, puntajes: parse(p.puntajes, {}) }))
+      ranking: vivos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, presupuesto: I(p).bac, objetivo_id: p.objetivo_id, portafolio_id: p.portafolio_id, programa_id: p.programa_id, avance: I(p).avance_real ?? null, salud: I(p).salud ?? null, prioridad: p.prioridad, puntajes: parse(p.puntajes, {}) }))
         .sort((a, b) => (b.prioridad ?? -1) - (a.prioridad ?? -1)),
       sin_objetivo: de((p) => !p.objetivo_id && p.estado !== 'cerrado').length,
     });

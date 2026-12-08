@@ -498,10 +498,6 @@
       ${card('bi-heart-pulse-fill', SEM[i.semaforo || 'gris'][0], 'Salud del proyecto', [['Tiempo', `${p.peso_tiempo ?? 40}%`], ['Costo', `${p.peso_costo ?? 40}%`], ['Método', `${p.peso_metodo ?? 20}%`], ['Estado', SEM[i.semaforo || 'gris'][1]]], i.salud, i.salud != null ? `${i.salud}% de salud ponderada` : 'Sin datos suficientes')}
       <div class="col-12 col-md-6 col-xl-4"><div class="dw-card h-100"><h3 class="h6 mb-2"><i class="bi bi-people-fill me-2 text-primary"></i>Equipo y gobierno</h3><div class="small">${dlMini([['PM', f.pms.map((x) => esc(x.nombre)).join(', ') || '—'], ['Sponsor', esc(p.sponsor || '—')], ['Inicio', day(p.fecha_inicio)], ['Tareas', `${f.tareas.filter((t) => t.estado === 'hecha').length} de ${f.tareas.length} hechas`]])}</div>
         <div class="mt-2" data-gm></div></div></div></div>`;
-    if (f.tareas.some((t) => t.inicio && t.fin)) {
-      el.querySelector('[data-b]').insertAdjacentHTML('beforeend', '<h3 class="h6 mt-3">Cronograma</h3><div data-gt></div>');
-      gantt(el.querySelector('[data-gt]'), f.tareas, { editable: false });
-    }
     el.querySelector('[data-pie]').innerHTML = `<button type="button" class="btn btn-light" data-bs-dismiss="modal">Cerrar</button><button type="button" class="btn btn-primary" data-abrir><i class="bi bi-box-arrow-up-right me-1"></i>Abrir ficha</button>`;
     el.querySelector('[data-abrir]').onclick = () => { m.hide(); if (abrir) abrir(id); else location.href = `/staff/proyectos.html#p=${id}`; };
   }

@@ -51,6 +51,7 @@ DW.ready.then(async (me) => {
     pintar();
   }
 
+  const iniciales = (n) => String(n || '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || '?';
   const grupoDe = (e) => (ACTIVOS.includes(e) ? 'activos' : e);
   function pintar() {
     sessionStorage.setItem('pm_filtros', JSON.stringify(f));
@@ -65,24 +66,16 @@ DW.ready.then(async (me) => {
     host.innerHTML = `<div class="dw-card p-0"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0 pm-lista">
       <thead><tr><th>Fecha creación</th><th>Año</th><th>Proyecto</th><th>Código</th><th>Plataforma</th><th>PM</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
       <tbody>${rows.map((r) => `<tr data-id="${r.id}">
-        <td class="small text-nowrap" data-order="${esc(r.creado || '')}">${esc(r.creado || '—')}</td><td>${r.anio || '—'}</td>
+        <td class="small text-nowrap" data-order="${esc(r.creado || '')}">${esc(r.creado ? C.day(r.creado.slice(0, 10)) : '—')}</td><td>${r.anio || '—'}</td>
         <td><a href="#p=${r.id}" class="fw-semibold text-decoration-none" data-ir>${esc(r.nombre)}</a></td><td class="small">${esc(r.codigo)}</td>
-        <td>${esc(r.plataforma || '—')}</td><td class="small">${r.pms.length ? r.pms.map((p) => esc(p.nombre)).join(', ') : '<span class="text-danger">Sin PM</span>'}</td>
-        <td data-order="${esc(datos.estados[r.estado_flujo])}">${r.editable && !RO ? `<div class="input-group input-group-sm flex-nowrap" style="min-width:190px"><select class="form-select form-select-sm" data-estado aria-label="Estado de ${esc(r.codigo)}">${opciones(r)}</select><button class="btn btn-outline-primary" data-guardar title="Guardar estado" aria-label="Guardar estado"><i class="bi bi-save"></i></button></div>`
-          : `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(datos.estados[r.estado_flujo])}</span>`}</td>
-        <td class="text-end text-nowrap">${r.editable && !RO ? '<button class="btn btn-sm btn-outline-info" data-editar title="Ver o editar proyecto" aria-label="Editar"><i class="bi bi-pencil-square"></i></button> ' : ''}<button class="btn btn-sm btn-outline-success" data-progreso title="Ver progreso del proyecto" aria-label="Progreso"><i class="bi bi-bar-chart-line"></i></button> <button class="btn btn-sm btn-outline-secondary" data-ir title="Ir al proyecto" aria-label="Ir al proyecto"><i class="bi bi-box-arrow-up-right"></i></button></td></tr>`).join('')}</tbody></table></div></div>`;
+        <td>${esc(r.plataforma || '—')}</td><td class="text-nowrap" data-order="${esc(r.pms.map((p) => p.nombre).join(', '))}">${r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(iniciales(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>'}</td>
+        <td data-order="${esc(datos.estados[r.estado_flujo])}"><span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(datos.estados[r.estado_flujo])}</span></td>
+        <td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-success" data-progreso title="Ver progreso del proyecto" aria-label="Progreso"><i class="bi bi-bar-chart-line"></i></button> <button class="btn btn-sm btn-outline-secondary" data-ir title="Ir al proyecto" aria-label="Ir al proyecto"><i class="bi bi-box-arrow-up-right"></i></button></td></tr>`).join('')}</tbody></table></div></div>`;
     host.querySelector('tbody').addEventListener('click', async (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;
       const id = Number(tr.dataset.id), r = datos.rows.find((x) => x.id === id);
       if (e.target.closest('[data-ir]')) { e.preventDefault(); abrir(id); }
       else if (e.target.closest('[data-progreso]')) PM.progreso(id, { abrir: () => abrir(id) });
-      else if (e.target.closest('[data-editar]')) { const f2 = await api(`/api/proyectos/${id}/ficha`); if (await PM.formProyecto(f2.proyecto)) cargar(); }
-      else if (e.target.closest('[data-guardar]')) {
-        const nuevo = tr.querySelector('[data-estado]').value;
-        if (nuevo === r.estado_flujo) return toast('El proyecto ya está en ese estado');
-        try { await api(`/api/proyectos/${id}/estado`, { method: 'PUT', body: { estado: nuevo } }); toast(`Estado: ${datos.estados[nuevo]}`); cargar(); }
-        catch (x) { toast(x.message, false); tr.querySelector('[data-estado]').value = r.estado_flujo; }
-      }
     });
   }
 
