@@ -62,16 +62,30 @@
       const barra = (v) => `<div class="progress mt-1" style="height:6px"><div class="progress-bar ${v == null ? '' : v >= 90 ? 'bg-success' : v >= 70 ? 'bg-warning' : 'bg-danger'}" style="width:${v || 0}%"></div></div>`;
       cuerpo.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Desempeño por plataforma</h3><div class="sub">Método, costo y tiempo (promedio de sus proyectos)</div><div data-g1></div></div>
           <div class="dv-p"><h3>Desempeño global por plataforma</h3><div class="sub">Calificación ponderada de sus proyectos</div><div data-g2></div></div></div>
-        <div class="dw-card p-0 mb-3"><div class="px-3 py-2 border-bottom"><b>Calificación por plataforma</b> <span class="small text-body-secondary">portafolio, dinero, avance, riesgos y mejores proyectos de cada una</span></div>
-          <div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr><th>Plataforma</th><th>Proyectos</th><th>Presupuesto<div class="small fw-normal text-body-secondary">Ejecutado</div></th><th>Avance activos</th><th>Método · Costo · Tiempo</th><th>Riesgos</th><th>Mejor / por mejorar</th><th style="min-width:120px">Global</th></tr></thead>
-          <tbody>${fichaPlat.map((x) => `<tr><td><div class="fw-semibold">${esc(x.k)}</div><div class="d-flex flex-wrap gap-1 mt-1">${x.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || p.nombre.slice(0, 3).toUpperCase())}</span>`).join('')}</div></td>
-            <td class="small text-nowrap"><b>${x.total}</b> en total · ${x.n} calificados<div class="text-body-secondary">${x.act} en desarrollo · ${x.ter} terminados${x.bor ? ` · ${x.bor} borrador` : ''}</div></td>
-            <td class="small text-nowrap"><b>${C.money(x.bac)}</b><div class="text-body-secondary">${C.money(x.ac)} (${x.bac ? Math.round((x.ac / x.bac) * 100) : 0}%)</div></td>
-            <td class="small">${pct(x.avance)}${x.avance != null ? barra(x.avance) : ''}</td>
-            <td class="small text-nowrap">M <b class="${tono(x.metodo)}">${pct(x.metodo)}</b> · C <b class="${tono(x.costo)}">${pct(x.costo)}</b> · T <b class="${tono(x.tiempo)}">${pct(x.tiempo)}</b></td>
-            <td class="small text-nowrap">${x.altos ? `<span class="text-danger fw-semibold">${x.altos} alto(s)</span>` : '<span class="text-success">Sin altos</span>'}${x.sobre ? `<div class="text-warning-emphasis">${x.sobre} con sobrecosto</div>` : ''}</td>
-            <td class="small">${x.mejor ? `<div><i class="bi bi-trophy text-success me-1"></i><a href="/staff/proyectos.html#p=${x.mejor.id}" class="text-decoration-none">${esc(x.mejor.nombre)}</a> <b>${pct(x.mejor.global)}</b></div>` : '—'}${x.peor ? `<div><i class="bi bi-arrow-down-circle text-danger me-1"></i><a href="/staff/proyectos.html#p=${x.peor.id}" class="text-decoration-none">${esc(x.peor.nombre)}</a> <b>${pct(x.peor.global)}</b></div>` : ''}</td>
-            <td><span class="fs-5 fw-bold ${tono(x.global)}">${pct(x.global)}</span>${barra(x.global)}</td></tr>`).join('')}</tbody></table></div></div>
+        <div class="dsh-h" style="margin:4px 0 10px;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--bs-secondary-color)">Calificación por plataforma <i class="bi bi-info-circle ms-1" title="Una tarjeta por plataforma: calificación global, método/costo/tiempo, dinero, avance y riesgos. Pasa el mouse por cada dato para ver el detalle."></i></div>
+        <style>.pe-plat{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:16px}
+          .pe-pc .mct{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.pe-pc .mct>div{border:1px solid var(--dw-borde,var(--bs-border-color));border-radius:10px;padding:4px 6px;text-align:center;line-height:1.2}
+          .pe-pc .mct small{display:block;font-size:.7rem;color:var(--bs-secondary-color)}.pe-pc .fila{display:flex;justify-content:space-between;gap:8px;font-size:.82rem;margin-top:6px}
+          .pe-pc .fila span:first-child{color:var(--bs-secondary-color)}.pe-pc [title]{cursor:help}.pe-pc .pie{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}</style>
+        <div class="pe-plat">${fichaPlat.map((x) => {
+          const ej = x.bac ? Math.round((x.ac / x.bac) * 100) : 0;
+          const proy = (p, ic, cls, t) => `<a href="/staff/proyectos.html#p=${p.id}" class="badge rounded-pill text-bg-light border text-decoration-none fw-normal text-truncate" style="max-width:100%" title="${t}: ${esc(p.nombre)} · ${pct(p.global)}"><i class="bi ${ic} ${cls} me-1"></i>${esc(p.nombre.length > 22 ? p.nombre.slice(0, 21) + '…' : p.nombre)} <b>${pct(p.global)}</b></a>`;
+          return `<div class="dw-card pe-pc">
+            <div class="d-flex justify-content-between align-items-start gap-2"><div style="min-width:0"><div class="fw-semibold text-truncate" title="${esc(x.k)}">${esc(x.k)}</div>
+              <div class="small text-body-secondary" title="${x.act} en desarrollo · ${x.ter} terminados${x.bor ? ` · ${x.bor} en borrador` : ''}">${x.total} proyectos · ${x.n} calificados</div></div>
+              <div class="text-end" title="Calificación global ponderada de sus proyectos"><div class="fs-4 fw-bold lh-1 ${tono(x.global)}">${pct(x.global)}</div><small class="text-body-secondary">global</small></div></div>
+            ${barra(x.global)}
+            <div class="mct"><div title="Método: documentos y entregables de la metodología"><small>Método</small><b class="${tono(x.metodo)}">${pct(x.metodo)}</b></div>
+              <div title="Costo: ejecutado frente a lo presupuestado"><small>Costo</small><b class="${tono(x.costo)}">${pct(x.costo)}</b></div>
+              <div title="Tiempo: avance frente al plan"><small>Tiempo</small><b class="${tono(x.tiempo)}">${pct(x.tiempo)}</b></div></div>
+            <div class="fila" title="Presupuesto ${C.money(x.bac)} · ejecutado ${C.money(x.ac)}"><span>Ejecutado</span><b>${C.money(x.ac)} <span class="fw-normal text-body-secondary">(${ej}%)</span></b></div>
+            <div class="fila" title="Avance promedio de los proyectos activos"><span>Avance activos</span><b>${pct(x.avance)}</b></div>
+            <div class="fila"><span>Riesgos</span>${x.altos ? `<b class="text-danger" title="Riesgos altos abiertos">${x.altos} alto${x.altos > 1 ? 's' : ''}</b>` : '<b class="text-success">Sin altos</b>'}</div>
+            ${x.sobre ? `<div class="fila"><span>Sobrecosto</span><b class="text-warning-emphasis">${x.sobre} proyecto${x.sobre > 1 ? 's' : ''}</b></div>` : ''}
+            <div class="pie">${x.mejor ? proy(x.mejor, 'bi-trophy', 'text-success', 'Mejor') : ''}${x.peor ? proy(x.peor, 'bi-arrow-down-circle', 'text-danger', 'Por mejorar') : ''}</div>
+            ${x.pms.length ? `<div class="d-flex flex-wrap gap-1 mt-2" title="PMs de la plataforma">${x.pms.map((p) => `<span class="badge rounded-pill text-bg-secondary fw-normal" title="${esc(p.nombre)}">${esc(p.iniciales || p.nombre.slice(0, 3).toUpperCase())}</span>`).join('')}</div>` : ''}
+          </div>`;
+        }).join('')}</div>
         <div class="dv-p mb-3"><h3>Desempeño por PM</h3><div class="sub">Método, costo, tiempo y calificación de los proyectos de cada PM</div><div data-g3></div>
           <table class="table table-sm mb-0 mt-2" data-dt="off"><thead><tr><th>Iniciales</th><th>PM</th><th class="text-end">Proyectos calificados</th><th class="text-end">Calificación del PM</th></tr></thead><tbody>${porPM.map((x) => `<tr><td><span class="badge text-bg-secondary">${esc(pmInfo.get(x.k).ini)}</span></td><td>${esc(pmInfo.get(x.k).nombre)}</td><td class="text-end">${x.n}</td><td class="text-end fw-semibold ${tono(x.global)}">${pct(x.global)}</td></tr>`).join('')}</tbody></table>
           <div class="small text-body-secondary mt-2"><i class="bi bi-info-circle me-1"></i>La calificación de cada proyecto pondera método, costo y tiempo con lo que se escogió al crearlo (p. ej. Tiempo 30 % · Costo 30 % · Método 40 %); la del PM es el promedio de sus proyectos. Los proyectos con «Ninguno» no se califican.</div></div>
