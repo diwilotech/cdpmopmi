@@ -46,6 +46,11 @@ window.PMDoc = (function () {
     if (e) return `<div class="doc-video"><iframe src="${e}" loading="lazy" title="${esc(b.nombre || 'Video')}" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
     return /^https?:\/\//i.test(b.url || '') ? `<a class="doc-enlace" href="${esc(b.url)}" target="_blank" rel="noopener"><i class="bi bi-link-45deg fs-4" style="color:var(--marca)"></i><span class="text-truncate">${esc(b.nombre || b.url)}</span><i class="bi bi-box-arrow-up-right ms-auto"></i></a>` : '';
   }
+  function tablaHtml(b) {
+    const filas = b.filas || [], cab = b.encabezado !== 0 && b.encabezado !== false && filas.length > 1;
+    const tr = (f, tag) => `<tr>${f.map((x) => `<${tag}>${inlineMd(x)}</${tag}>`).join('')}</tr>`;
+    return `<div class="table-responsive doc-tabla"><table class="table table-sm table-bordered align-middle mb-0">${cab ? `<thead>${tr(filas[0], 'th')}</thead>` : ''}<tbody>${filas.slice(cab ? 1 : 0).map((f) => tr(f, 'td')).join('')}</tbody></table></div>`;
+  }
   function bloqueHtml(b) {
     const t = b.texto;
     switch (b.tipo) {
@@ -57,6 +62,7 @@ window.PMDoc = (function () {
       case 'destacado': return `<div class="doc-callout"><i class="bi bi-lightbulb" style="color:var(--marca)"></i> ${inlineMd(t)}</div>`;
       case 'separador': return '<hr>';
       case 'archivo': return archivoHtml(b);
+      case 'tabla': return tablaHtml(b);
       case 'video': case 'enlace': return `${b.titulo ? `<h3 class="doc-h2">${inlineMd(b.titulo)}</h3>` : ''}${enlaceHtml(b)}`;
     }
     return '';

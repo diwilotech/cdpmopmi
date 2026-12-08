@@ -13,9 +13,9 @@ DW.ready.then(async (me) => {
     control: 'Apoya y además exige cumplimiento: metodología, informes, revisiones de fase y auditorías. Control medio (el más común).',
     directiva: 'Dirige los proyectos: los PM dependen de la PMO y le reportan. Control alto, típico de sectores regulados.' };
   let modo = new URLSearchParams(location.hash.slice(1)).get('v') || 'aprobaciones';
-  if (!['aprobaciones', 'tipo', 'bitacora'].includes(modo)) modo = 'aprobaciones';
+  if (!['aprobaciones', 'tipo', 'documentacion', 'bitacora'].includes(modo)) modo = 'aprobaciones';
 
-  C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['tipo', 'Tipo de PMO'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
+  C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['tipo', 'Tipo de PMO'], ['documentacion', 'Documentación'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
 
   async function pintar() {
     acc.innerHTML = '';
@@ -23,6 +23,7 @@ DW.ready.then(async (me) => {
     try {
       if (modo === 'aprobaciones') await aprobaciones();
       else if (modo === 'tipo') await tipo();
+      else if (modo === 'documentacion') await documentacion();
       else await bitacora();
     } catch (x) { view.innerHTML = `<div class="dw-card text-danger">${esc(x.message)}</div>`; }
   }
@@ -166,16 +167,46 @@ DW.ready.then(async (me) => {
         <div class="col-md-4"><label class="form-label">Responsable de la PMO</label><input class="form-control" name="responsable" value="${esc(c.responsable || '')}" ${ed ? '' : 'disabled'} placeholder="Director de la PMO"></div>
         <div class="col-md-4"><label class="form-label">Órdenes que se aprueban solas</label><div class="input-group"><span class="input-group-text">hasta $</span><input class="form-control" name="umbral" inputmode="numeric" value="${c.umbral_orden ?? ''}" ${ed ? '' : 'disabled'} placeholder="vacío = todas pasan por aprobación"></div><div class="form-text">Por debajo de este monto la orden queda aprobada al enviarla.</div></div>
         <div class="col-12"><label class="form-label">Misión de la PMO</label><textarea class="form-control" name="mision" rows="3" ${ed ? '' : 'disabled'} placeholder="Para qué existe la oficina de proyectos en tu organización">${esc(c.mision || '')}</textarea></div></div>
-      <hr class="my-4"><h3 class="h6">¿Dónde se manejan los documentos de los proyectos?</h3><p class="small text-body-secondary">En la app (se suben los archivos en cada etapa) o en una fuente externa como Google Drive u OneDrive: al crear un proyecto se abre la carpeta principal para crear la suya y su enlace queda en el proyecto.</p>
-      <div class="row g-2 mb-3">${[['app', 'En la aplicación', 'Los documentos se suben a cada etapa del proyecto.', 'bi-cloud-arrow-up'], ['externo', 'En una fuente externa', 'Google Drive, OneDrive, SharePoint… Cada proyecto tiene el enlace a su carpeta.', 'bi-folder-symlink']].map(([k, l, d, i]) => `<div class="col-md-6"><label class="border rounded-3 p-3 h-100 d-block ${(c.docs_modo || 'app') === k ? 'border-primary' : ''}" style="cursor:${ed ? 'pointer' : 'default'}"><input class="form-check-input me-2" type="radio" name="docs_modo" value="${k}" ${(c.docs_modo || 'app') === k ? 'checked' : ''} ${ed ? '' : 'disabled'}><i class="bi ${i} me-1"></i><b>${l}</b><div class="small text-body-secondary mt-1">${d}</div></label></div>`).join('')}</div>
-      <div class="row g-3" data-ext ${(c.docs_modo || 'app') === 'externo' ? '' : 'hidden'}><div class="col-md-4"><label class="form-label">Servicio</label><select class="form-select" name="docs_proveedor" ${ed ? '' : 'disabled'}>${Object.entries(c.proveedores).map(([k, l]) => `<option value="${k}" ${c.docs_proveedor === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="col-md-8"><label class="form-label">Enlace de la carpeta principal de proyectos</label><input class="form-control" type="url" name="docs_raiz" value="${esc(c.docs_raiz || '')}" placeholder="https://drive.google.com/drive/folders/…" ${ed ? '' : 'disabled'}></div></div>
       ${ed ? '<div class="text-end mt-3"><button class="btn btn-primary">Guardar</button></div>' : ''}</form>`;
-    view.querySelectorAll('[name=docs_modo]').forEach((r) => r.addEventListener('change', () => { view.querySelector('[data-ext]').hidden = view.querySelector('[name=docs_modo]:checked').value !== 'externo'; }));
     if (!ed) return;
     view.querySelector('[data-form]').onsubmit = async (e) => {
       e.preventDefault(); const f = e.target;
-      try { await api('/api/oficina/config', { method: 'PUT', body: { tipo: f.tipo.value, alcance: f.alcance.value, responsable: f.responsable.value, mision: f.mision.value, umbral_orden: f.umbral.value.replace(/\D/g, ''), docs_modo: f.querySelector('[name=docs_modo]:checked')?.value || 'app', docs_proveedor: f.docs_proveedor.value, docs_raiz: f.docs_raiz.value.trim() } }); PM.todo(true); toast('PMO guardada'); tipo(); }
+      try { await api('/api/oficina/config', { method: 'PUT', body: { tipo: f.tipo.value, alcance: f.alcance.value, responsable: f.responsable.value, mision: f.mision.value, umbral_orden: f.umbral.value.replace(/\D/g, '') } }); PM.todo(true); toast('PMO guardada'); tipo(); }
+      catch (x) { toast(x.message, false); }
+    };
+  }
+
+  // ---------- documentación: dónde se trabajan los documentos de las etapas (ideación, factibilidad, desarrollo, cierre) ----------
+  async function documentacion() {
+    const c = await api('/api/oficina/config');
+    const ed = me.canManage && !RO;
+    const modo = c.docs_modo || 'app';
+    const MODOS = [
+      ['app', 'Documentos creados en la app', 'bi-journal-richtext', '#0ea5e9', 'Cada etapa tiene sus documentos escritos aquí mismo, como una nota: títulos, texto, listas, fotos, tablas, PDF y enlaces. Se pueden partir de las plantillas PMI y pasan por la Central de aprobaciones. También se pueden subir archivos.'],
+      ['externo', 'Carpeta externa', 'bi-folder-symlink', '#f59e0b', 'Los documentos viven en Google Drive, Google Docs, OneDrive o SharePoint. Al crear un proyecto se abre la carpeta principal para crear la suya; cada etapa muestra «Abrir en …» y se registra el enlace de cada documento.'],
+      ['ambos', 'Ambos', 'bi-intersect', '#8b5cf6', 'El proyecto tiene su carpeta externa y, además, en cada etapa se pueden crear documentos en la app o subir archivos. Útil mientras el equipo se pasa a trabajar en la app.']];
+    const plant = await api('/api/documentos/documentos?f_plantilla=1').then((x) => x.rows).catch(() => []);
+    const porFase = (k) => plant.filter((p) => p.fase === k).length;
+    view.innerHTML = `<form class="dw-card" data-form><h3 class="h6">¿Dónde se trabajan los documentos de los proyectos?</h3>
+      <p class="small text-body-secondary">Aplica a la documentación de cada etapa: <b>Ideación · Factibilidad · Desarrollo · Cierre</b> (y control de cambios). Cada documento se califica en la etapa y cuenta para el <b>método</b> del PM.</p>
+      <div class="row g-3 mb-3">${MODOS.map(([k, l, i, col, d]) => `<div class="col-md-4"><label class="border rounded-4 p-3 h-100 d-block position-relative ${modo === k ? 'border-2' : ''}" style="cursor:${ed ? 'pointer' : 'default'};${modo === k ? `border-color:${col}!important;background:color-mix(in srgb,${col} 6%,transparent)` : ''}">
+        <input class="form-check-input position-absolute" style="top:14px;right:14px" type="radio" name="docs_modo" value="${k}" ${modo === k ? 'checked' : ''} ${ed ? '' : 'disabled'}>
+        <span class="d-inline-grid rounded-3 mb-2" style="width:42px;height:42px;place-items:center;background:${col};color:#fff;font-size:1.2rem"><i class="bi ${i}"></i></span>
+        <b class="d-block">${l}</b><div class="small text-body-secondary mt-1">${d}</div></label></div>`).join('')}</div>
+      <div class="row g-3" data-ext ${modo === 'app' ? 'hidden' : ''}><div class="col-md-4"><label class="form-label">Servicio de la carpeta</label><select class="form-select" name="docs_proveedor" ${ed ? '' : 'disabled'}>${Object.entries(c.proveedores).map(([k, l]) => `<option value="${k}" ${c.docs_proveedor === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="col-md-8"><label class="form-label">Enlace de la carpeta principal de proyectos</label><input class="form-control" type="url" name="docs_raiz" value="${esc(c.docs_raiz || '')}" placeholder="https://drive.google.com/drive/folders/…" ${ed ? '' : 'disabled'}><div class="form-text">Ahí se crea una carpeta por proyecto; su enlace queda guardado en el proyecto.</div></div></div>
+      <div data-app ${modo === 'externo' ? 'hidden' : ''}><hr class="my-4"><h3 class="h6">Plantillas para los documentos de la app</h3>
+        <p class="small text-body-secondary mb-2">Al crear un documento en una etapa se puede partir de una plantilla PMI de esa fase.</p>
+        <div class="d-flex flex-wrap gap-2 mb-2">${[['inicio', 'Ideación'], ['planificacion', 'Factibilidad'], ['ejecucion', 'Desarrollo'], ['cierre', 'Cierre'], ['control', 'Control de cambios']].map(([k, l]) => `<span class="badge rounded-pill text-bg-light border fw-normal p-2">${l} · <b>${porFase(k)}</b> plantilla(s)</span>`).join('')}</div>
+        ${ed ? `<button type="button" class="btn btn-sm btn-outline-primary" data-cargar><i class="bi bi-download me-1"></i>${plant.length ? 'Completar' : 'Cargar'} plantillas PMI</button> ` : ''}<a class="btn btn-sm btn-outline-secondary" href="/staff/documentos.html"><i class="bi bi-journal-richtext me-1"></i>Ver la biblioteca de documentos</a></div>
+      ${ed ? '<div class="text-end mt-3"><button class="btn btn-primary">Guardar</button></div>' : ''}</form>`;
+    const sync = () => { const v = view.querySelector('[name=docs_modo]:checked')?.value || 'app'; view.querySelector('[data-ext]').hidden = v === 'app'; view.querySelector('[data-app]').hidden = v === 'externo'; };
+    view.querySelectorAll('[name=docs_modo]').forEach((r) => r.addEventListener('change', sync));
+    if (!ed) return;
+    view.querySelector('[data-cargar]')?.addEventListener('click', async () => { try { await api('/api/documentos/plantillas', { method: 'POST' }); toast('Plantillas PMI cargadas'); documentacion(); } catch (x) { toast(x.message, false); } });
+    view.querySelector('[data-form]').onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      try { await api('/api/oficina/config', { method: 'PUT', body: { docs_modo: f.querySelector('[name=docs_modo]:checked')?.value || 'app', docs_proveedor: f.docs_proveedor.value, docs_raiz: f.docs_raiz.value.trim() } }); PM.todo(true); toast('Documentación guardada'); documentacion(); }
       catch (x) { toast(x.message, false); }
     };
   }

@@ -110,7 +110,9 @@
     }
     const tarjeta = (titulo, color, cuerpo, { botones = '', pie = '' } = {}) => `<div class="pmf-card" style="--pmf-c:${color}"><div class="hd"><h4>${titulo}</h4><div class="d-flex gap-2">${botones}</div></div><div class="bd">${cuerpo}</div>${pie ? `<div class="ft"><i class="bi bi-info-circle me-1"></i>${pie}</div>` : ''}</div>`;
     // Documentos en fuente externa (Oficina PMO): botón a la carpeta del proyecto (o para crearla y guardar su enlace)
-    const externo = () => cat?.docs?.modo === 'externo';
+    // Documentación (Oficina PMO): en la app (editor tipo notas y archivos), en una carpeta externa o en ambos
+    const externo = () => ['externo', 'ambos'].includes(cat?.docs?.modo);
+    const enApp = () => cat?.docs?.modo !== 'externo';
     const provDocs = () => PM.PROV_DOCS[cat?.docs?.proveedor] || 'la carpeta externa';
     const carpetaBtn = () => (!externo() ? '' : f.proyecto.enlace_doc
       ? `<a class="btn btn-sm btn-primary" href="${esc(f.proyecto.enlace_doc)}" target="_blank" rel="noopener"><i class="bi bi-folder2-open me-1"></i>Abrir en ${esc(provDocs())}</a>`
@@ -152,6 +154,18 @@
     }
 
     // ---------- Ideación · Factibilidad · Desarrollo · Cierre · Cambios: documentación necesaria ----------
+    // Documento de la app (editor tipo notas: texto, fotos, tablas, archivos): leerlo o editarlo
+    async function docApp(docId, editar) {
+      await PMDocs.asegurar();
+      const d = (await api(`/api/documentos/documentos?f_proyecto_id=${id}`)).rows.find((x) => x.id === docId);
+      if (!d) return toast('Ese documento ya no existe', false);
+      if (editar && ed()) return window.PMDocEditor({ me, proyectos: [{ id, codigo: f.proyecto.codigo, nombre: f.proyecto.nombre, editable: true }], carpetas: [d.carpeta] })(d, () => refrescar());
+      const { el } = window.App.modal(`<div class="modal-header"><div><h2 class="modal-title h5 mb-0">${esc(d.titulo)}</h2><div class="small text-body-secondary">${esc(d.carpeta)} · versión ${d.version || 1} · ${esc(d.autor || '')}</div></div>
+        <div class="ms-auto d-flex gap-2">${ed() ? '<button class="btn btn-sm btn-outline-primary" data-e><i class="bi bi-pencil me-1"></i>Editar</button>' : ''}<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div></div>
+        <div class="modal-body">${PMDoc.html(d.bloques)}</div>`, { size: 'modal-xl' });
+      el.addEventListener('click', (e) => PMDoc.click(e, (k) => d.bloques[k]));
+      el.querySelector('[data-e]')?.addEventListener('click', () => { bootstrap.Modal.getInstance(el)?.hide(); docApp(docId, true); });
+    }
     async function etapa(cuerpo, linea) {
       const [icono, titulo, texto] = ETAPA_TXT[linea];
       const req = (cat.documento_req || []).filter((x) => x.fase === linea && x.activo !== 0);
@@ -162,12 +176,12 @@
       cuerpo.innerHTML = cab(icono, titulo, texto) + (req.length ? `<ul class="pmf-req">${req.map((x) => `<li class="${tiene.has(x.nombre.toLowerCase()) ? 'ok' : ''}">(${esc(x.detalle || 'DOC')}) ${esc(x.nombre)}${tiene.has(x.nombre.toLowerCase()) ? ' <i class="bi bi-check2"></i>' : ''}</li>`).join('')}</ul>` : '')
         + tarjeta(`<i class="bi ${icono} me-1"></i>Tabla de ${esc(nombreEtapa)} para gestionar el Método <span class="badge text-bg-light ms-2">${prom}%</span>`, '#5b8def',
           docs.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0" data-dt="off"><thead><tr><th>Documento</th><th>Descripción</th><th>Observaciones</th><th style="width:220px">Estado/Calificación</th></tr></thead><tbody>${docs.map((d) => `<tr data-id="${d.id}">
-            <td class="text-nowrap">${d.archivo_key ? `<a href="/api/flujo/metodo/${d.id}/archivo" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(d.archivo_nombre || 'Archivo')}</a>` : d.enlace ? `<a href="${esc(d.enlace)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-link-45deg"></i> Link ${esc(d.tipo)}</a>` : `<span class="text-body-secondary small">Sin enlace (${esc(d.tipo)})</span>`}</td>
+            <td class="text-nowrap">${d.documento_id ? `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-a="leer"><i class="bi bi-journal-text"></i> Documento de la app</button>` : d.archivo_key ? `<a href="/api/flujo/metodo/${d.id}/archivo" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(d.archivo_nombre || 'Archivo')}</a>` : d.enlace ? `<a href="${esc(d.enlace)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-link-45deg"></i> Link ${esc(d.tipo)}</a>` : `<span class="text-body-secondary small">Sin enlace (${esc(d.tipo)})</span>`}</td>
             <td><input class="form-control form-control-sm" data-k="nombre" value="${esc(d.nombre)}" ${ed() ? '' : 'disabled'} aria-label="Descripción"></td>
             <td><input class="form-control form-control-sm" data-k="observaciones" value="${esc(d.observaciones || '')}" placeholder="Observaciones" ${ed() ? '' : 'disabled'} aria-label="Observaciones"></td>
-            <td><div class="d-flex gap-1"><select class="form-select form-select-sm" data-k="calificacion" ${ed() ? '' : 'disabled'} aria-label="Calificación">${pctOpts(d.calificacion)}</select>${ed() ? `<button class="btn btn-sm btn-outline-primary" data-a="guardar" title="Guardar" aria-label="Guardar"><i class="bi bi-save"></i></button><button class="btn btn-sm btn-outline-secondary" data-a="subir" title="Subir archivo" aria-label="Subir archivo"><i class="bi bi-upload"></i></button><button class="btn btn-sm btn-outline-danger" data-a="borrar" title="Borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
-            : `<p class="small text-body-secondary mb-0">Aún no hay documentos en esta etapa.${ed() ? ' Usa «Añadir documentación» o «Subir archivo».' : ''}</p>`,
-          { botones: carpetaBtn() + btnH('data-add', 'bi-file-earmark-plus', 'Añadir documentación') + (externo() ? '' : btnH('data-up', 'bi-upload', 'Subir archivo')), pie: `Registra y consulta la documentación clave de la etapa de ${esc(nombreEtapa.toLowerCase())}.` })
+            <td><div class="d-flex gap-1"><select class="form-select form-select-sm" data-k="calificacion" ${ed() ? '' : 'disabled'} aria-label="Calificación">${pctOpts(d.calificacion)}</select>${ed() ? `<button class="btn btn-sm btn-outline-primary" data-a="guardar" title="Guardar" aria-label="Guardar"><i class="bi bi-save"></i></button>${d.documento_id ? '<button class="btn btn-sm btn-outline-secondary" data-a="editar" title="Editar el documento" aria-label="Editar el documento"><i class="bi bi-pencil"></i></button>' : '<button class="btn btn-sm btn-outline-secondary" data-a="subir" title="Subir archivo" aria-label="Subir archivo"><i class="bi bi-upload"></i></button>'}<button class="btn btn-sm btn-outline-danger" data-a="borrar" title="Borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
+            : `<p class="small text-body-secondary mb-0">Aún no hay documentos en esta etapa.${ed() ? ' Usa «Crear documento», «Añadir enlace» o «Subir archivo».' : ''}</p>`,
+          { botones: carpetaBtn() + (enApp() && ed() ? btnH('data-nota', 'bi-journal-plus', 'Crear documento') : '') + btnH('data-add', 'bi-file-earmark-plus', 'Añadir enlace') + (enApp() ? btnH('data-up', 'bi-upload', 'Subir archivo') : ''), pie: `Registra y consulta la documentación clave de la etapa de ${esc(nombreEtapa.toLowerCase())}.` })
         + '<input type="file" hidden data-file accept=".pdf,.docx,.xlsx,.pptx,image/*">'
         + (linea === 'cambios' && activos.has('control') ? `<h3 class="h6 mt-3">Solicitudes de cambio</h3><div data-cambios></div>` : '');
       const file = cuerpo.querySelector('[data-file]');
@@ -190,6 +204,19 @@
         }, 'Archivo subido');
       });
       cuerpo.querySelector('[data-up]')?.addEventListener('click', () => { destino = null; file.click(); });
+      // Crear documento en la app (en blanco o desde una plantilla PMI de la fase) y abrirlo en el editor
+      cuerpo.querySelector('[data-nota]')?.addEventListener('click', async () => {
+        const pl = (await api(`/api/flujo/plantillas?linea=${linea}`).catch(() => ({ rows: [] }))).rows;
+        const out = await C.form({ title: `Crear documento · ${nombreEtapa}`, fields: [
+          { k: 'nombre', label: 'Documento', type: 'select', options: [...req.filter((x) => !tiene.has(x.nombre.toLowerCase())).map((x) => [x.nombre, x.nombre]), ['__otro', 'Otro documento…']], required: true },
+          { k: 'otro', label: 'Nombre (si es otro documento)' },
+          { k: 'plantilla_id', label: 'Partir de', type: 'select', options: [['', 'Documento en blanco'], ...pl.map((x) => [x.id, `Plantilla · ${x.titulo}`])], full: true }] });
+        if (!out) return;
+        const nombre = out.nombre === '__otro' ? (out.otro || '').trim() : out.nombre;
+        if (!nombre) return toast('Escribe el nombre del documento', false);
+        const r = await guardar(() => api('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: id, linea, nombre, plantilla_id: out.plantilla_id ? Number(out.plantilla_id) : null } }), 'Documento creado');
+        if (r?.documento_id) await docApp(r.documento_id, true);
+      });
       cuerpo.querySelector('[data-add]')?.addEventListener('click', async () => {
         const out = await C.form({ title: `Añadir documentación · ${nombreEtapa}`, fields: [
           { k: 'nombre', label: 'Documento', type: 'select', options: [...req.map((x) => [x.nombre, `(${x.detalle || 'DOC'}) ${x.nombre}`]), ['__otro', 'Otro documento…']], required: true },
@@ -207,6 +234,7 @@
         const tr = b.closest('tr'), did = Number(tr.dataset.id);
         if (b.dataset.a === 'guardar') await guardar(() => api(`/api/flujo/metodo/${did}`, { method: 'PATCH', body: { nombre: tr.querySelector('[data-k=nombre]').value, observaciones: tr.querySelector('[data-k=observaciones]').value, calificacion: Number(tr.querySelector('[data-k=calificacion]').value) } }));
         else if (b.dataset.a === 'subir') { destino = did; file.click(); }
+        else if (b.dataset.a === 'leer' || b.dataset.a === 'editar') { const d = docs.find((x) => x.id === did); if (d?.documento_id) await docApp(d.documento_id, b.dataset.a === 'editar'); }
         else if (b.dataset.a === 'borrar' && await confirm({ title: '¿Borrar este documento?', text: 'Se quita de la etapa y su archivo. Queda en la bitácora.' })) await guardar(() => api(`/api/flujo/metodo/${did}`, { method: 'DELETE' }), 'Documento borrado');
       });
       if (cuerpo.querySelector('[data-cambios]')) await PM.tabla(cuerpo.querySelector('[data-cambios]'), 'cambios', { proyectoId: id, editable: ed(), onChanged: refrescar });

@@ -37,7 +37,7 @@ export function routes(r) {
     ]);
     const por = Object.fromEntries(TIPOS.map((t) => [t, cat.filter((x) => x.tipo === t)]));
     return json({ ...por, portafolios: ports.filter((x) => x.tipo === 'portafolio'), programas: ports.filter((x) => x.tipo === 'programa'), objetivos: objs,
-      docs: { modo: ofi?.docs_modo === 'externo' ? 'externo' : 'app', proveedor: ofi?.docs_proveedor || null, raiz: ofi?.docs_raiz || null } });
+      docs: { modo: ['externo', 'ambos'].includes(ofi?.docs_modo) ? ofi.docs_modo : 'app', proveedor: ofi?.docs_proveedor || null, raiz: ofi?.docs_raiz || null } });
   });
   crud(r, { base: '/api/pmo', modulo: MOD, entities: ENTITIES });
 }

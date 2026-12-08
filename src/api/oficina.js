@@ -171,13 +171,14 @@ export function routes(r) {
   // ---------- tipo de PMO ----------
   r.get('/api/oficina/config', `tenant:${MOD}`, async (c) => json({ ...(await config(c.env, c.businessId)), proveedores: PROVEEDORES_DOCS, tipos: TIPOS_PMO, alcances: ALCANCES_PMO }));
   r.put('/api/oficina/config', `manager:${MOD}`, async (c) => {
-    const b = await readJson(c.req);
+    // Se guarda por partes (Tipo de PMO y Documentación): lo que no llega se conserva
+    const b = { ...(await config(c.env, c.businessId)), ...(await readJson(c.req)) };
     if (!TIPOS_PMO[b.tipo] || !ALCANCES_PMO[b.alcance]) throw new HttpError(400, 'Tipo o alcance de PMO no válido');
     const umbral = b.umbral_orden === '' || b.umbral_orden == null ? null : Math.round(Number(b.umbral_orden));
     if (umbral != null && !(umbral >= 0)) throw new HttpError(400, 'El umbral es un monto mayor o igual a cero');
-    const modo = b.docs_modo === 'externo' ? 'externo' : 'app';
-    const prov = modo === 'externo' ? (PROVEEDORES_DOCS[b.docs_proveedor] ? b.docs_proveedor : 'otro') : null;
-    const raiz = modo === 'externo' ? String(b.docs_raiz || '').trim() || null : null;
+    const modo = ['externo', 'ambos'].includes(b.docs_modo) ? b.docs_modo : 'app';
+    const prov = modo !== 'app' ? (PROVEEDORES_DOCS[b.docs_proveedor] ? b.docs_proveedor : 'otro') : null;
+    const raiz = modo !== 'app' ? String(b.docs_raiz || '').trim() || null : null;
     if (raiz && (!/^https:\/\//i.test(raiz) || raiz.length > 500)) throw new HttpError(400, 'El enlace de la carpeta debe empezar por https://');
     await c.env.DB.prepare(`INSERT INTO pm_oficina (business_id, tipo, alcance, mision, responsable, umbral_orden, docs_modo, docs_proveedor, docs_raiz, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT (business_id) DO UPDATE SET tipo = excluded.tipo, alcance = excluded.alcance, mision = excluded.mision, responsable = excluded.responsable, umbral_orden = excluded.umbral_orden, docs_modo = excluded.docs_modo, docs_proveedor = excluded.docs_proveedor, docs_raiz = excluded.docs_raiz, updated_at = excluded.updated_at`)

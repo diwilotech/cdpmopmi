@@ -15,7 +15,7 @@ import { DOCUMENTOS_PMI, CARPETAS_PMI, aBloques } from '../lib/documentos-pmi.js
 
 const MOD = 'documentos';
 const TEXTOS = ['texto', 'titulo', 'subtitulo', 'destacado', 'lista', 'numerada'];
-const TIPOS = [...TEXTOS, 'separador', 'enlace', 'video', 'archivo'];
+const TIPOS = [...TEXTOS, 'separador', 'enlace', 'video', 'archivo', 'tabla'];
 const ESTADOS = ['borrador', 'en_revision', 'aprobado', 'obsoleto'];
 // Los documentos de la PMO (sin proyecto) los escriben la dirección y el soporte de la PMO
 const ESCRIBEN_PMO = ['director_pmo', 'gerente_portafolio', 'gerente_programa', 'analista_pmo', 'administrador_pmo'];
@@ -37,6 +37,11 @@ function bloques(c, row) {
       if (!/^https:\/\//i.test(u)) throw new HttpError(400, 'Los enlaces deben empezar por https://');
       out.url = u.slice(0, 800);
       if (b.nombre) out.nombre = String(b.nombre).slice(0, 200);
+    }
+    if (b.tipo === 'tabla') {
+      const filas = Array.isArray(b.filas) ? b.filas.slice(0, 60).map((f) => (Array.isArray(f) ? f.slice(0, 12).map((x) => String(x ?? '').slice(0, 500)) : [])) : [];
+      if (!filas.length) throw new HttpError(400, 'La tabla está vacía');
+      Object.assign(out, { filas, encabezado: b.encabezado === 0 || b.encabezado === false ? 0 : 1 });
     }
     if (b.tipo === 'archivo') {
       const key = String(b.key || '');

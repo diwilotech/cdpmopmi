@@ -76,4 +76,12 @@ export default async function ({ check, newBusiness, newMember }) {
   check('Aprobaciones: el documento pendiente se lee y B no lo ve', (await B.app('/api/oficina/documento/999999')).status === 404);
   const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
   check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));
+  const nota = await PMx.app('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: p, linea: 'factibilidad', nombre: 'Caso de negocio' } });
+  const docN = nota.data?.documento_id && (await PMx.app(`/api/documentos/documentos?f_proyecto_id=${p}`)).data.rows.find((x) => x.id === nota.data.documento_id);
+  const tab = await PMx.app(`/api/documentos/documentos/${nota.data?.documento_id}`, { method: 'PATCH', body: { bloques: [{ tipo: 'tabla', encabezado: 1, filas: [['Ítem', 'Valor'], ['Inversión', '100']] }] } });
+  check('Documento en la app: se crea en la etapa (método) con su documento editable con tabla, y B no puede', nota.status === 200 && docN && docN.fase === 'planificacion' && tab.status === 200
+    && (await PMx.app(`/api/proyectos/${p}/ficha`)).data.metodo.some((x) => x.documento_id === nota.data.documento_id && x.tipo === 'NOTA')
+    && (await B.app('/api/flujo/metodo/nota', { method: 'POST', body: { proyecto_id: p, linea: 'factibilidad', nombre: 'X' } })).status === 404);
+  const amb = await A.app('/api/oficina/config', { method: 'PUT', body: { docs_modo: 'ambos', docs_proveedor: 'onedrive', docs_raiz: 'https://onedrive.live.com/x' } });
+  check('Documentación: modo «ambos» se guarda sin tocar el tipo de PMO', amb.status === 200 && (await PMx.app('/api/pmo/todo')).data.docs.modo === 'ambos' && (await A.app('/api/oficina/config')).data.tipo === 'control');
 }

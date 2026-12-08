@@ -39,6 +39,7 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
         <span class="sep"></span>
         <label class="btn btn-sm mb-0" title="Subir PDF, Word, imagen, audio o video"><i class="bi bi-paperclip"></i> <span class="d-none d-md-inline">Archivo</span><input type="file" data-archivos multiple hidden accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,image/*,video/mp4,video/webm,audio/*"></label>
         <button type="button" class="btn btn-sm" data-ins="enlace" title="Enlace o video de YouTube/Vimeo"><i class="bi bi-link-45deg"></i> <span class="d-none d-md-inline">Enlace</span></button>
+        <button type="button" class="btn btn-sm" data-ins="tabla" title="Tabla"><i class="bi bi-table"></i> <span class="d-none d-md-inline">Tabla</span></button>
         <button type="button" class="btn btn-sm" data-ins="separador" title="Línea separadora" aria-label="Línea separadora"><i class="bi bi-hr"></i></button>
         <span class="sep ms-auto"></span>
         <button type="button" class="btn btn-sm" data-mover="-1" title="Subir el párrafo o bloque" aria-label="Subir"><i class="bi bi-arrow-up"></i></button>
@@ -75,6 +76,12 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
         cuerpo = `<div class="d-flex flex-wrap align-items-center gap-1 mb-1 small text-body-secondary"><span>Diseño:</span><div class="btn-group btn-group-sm">${btn('izq', 'bi-layout-sidebar', 'Imagen a la izquierda, texto a la derecha')}${btn('der', 'bi-layout-sidebar-reverse', 'Texto a la izquierda, imagen a la derecha')}${btn('completo', 'bi-image', 'Imagen sola, de lado a lado')}</div>
           <input class="form-control form-control-sm ms-auto" style="max-width:220px" data-f="nombre" value="${esc(b.nombre)}" placeholder="Nombre del archivo" aria-label="Nombre del archivo"></div>
           ${lay === 'completo' ? `<div class="doc-fig">${img}</div><div class="mt-2">${campos}</div>` : `<div class="doc-split ${lay === 'der' ? 'der' : ''}">${img}<div class="doc-split-txt">${campos}</div></div>`}`;
+      } else if (b.tipo === 'tabla') {
+        const enc = b.encabezado !== 0 && b.encabezado !== false;
+        cuerpo = `<div class="table-responsive"><table class="ed-tabla ${enc ? 'cab' : ''}"><tbody>${b.filas.map((f, i) => `<tr>${f.map((x, j) => `<td><input data-cel="${i},${j}" value="${esc(x)}" aria-label="Fila ${i + 1}, columna ${j + 1}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+          <div class="d-flex flex-wrap gap-1 mt-1 small align-items-center"><button type="button" class="btn btn-sm btn-outline-secondary py-0" data-t="+f"><i class="bi bi-plus"></i> Fila</button><button type="button" class="btn btn-sm btn-outline-secondary py-0" data-t="+c"><i class="bi bi-plus"></i> Columna</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-t="-f"><i class="bi bi-dash"></i> Fila</button><button type="button" class="btn btn-sm btn-outline-secondary py-0" data-t="-c"><i class="bi bi-dash"></i> Columna</button>
+          <label class="ms-2 d-inline-flex gap-1 align-items-center"><input type="checkbox" data-t="enc" ${enc ? 'checked' : ''}> Primera fila como encabezado</label></div>`;
       } else if (b.tipo === 'archivo') {
         cuerpo = `${D.archivoHtml(b)}<input class="form-control form-control-sm mt-1" data-f="nombre" value="${esc(b.nombre)}" placeholder="Nombre o pie del archivo" aria-label="Nombre del archivo">`;
       } else {
@@ -100,7 +107,7 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
           case 'lista': return `<ul>${li(b.texto) || '<li><br></li>'}</ul>`;
           case 'numerada': return `<ol>${li(b.texto) || '<li><br></li>'}</ol>`;
           case 'separador': return '<hr>';
-          case 'archivo': case 'enlace': atomos[b.id] = b; return atomoHtml(b);
+          case 'archivo': case 'enlace': case 'tabla': atomos[b.id] = b; return atomoHtml(b);
           default: return `${b.titulo ? `<h3>${inlineMd(b.titulo)}</h3>` : ''}<p>${t}</p>`;
         }
       }).join('');
@@ -283,6 +290,7 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
       const mv = e.target.closest('[data-mover]'); if (mv) { moverSel(+mv.dataset.mover); return; }
       const ins = e.target.closest('[data-ins]');
       if (ins) {
+        if (ins.dataset.ins === 'tabla') { insertarAtomo({ id: `b${uid()}`, tipo: 'tabla', encabezado: 1, filas: [['Columna 1', 'Columna 2', 'Columna 3'], ['', '', ''], ['', '', '']] }, true); return; }
         if (ins.dataset.ins === 'separador') { const cur = bloquesSel().at(-1), hr = document.createElement('hr'); (cur || ed.lastElementChild).after(hr); asegurarCola(); colocarCursor(hr.nextElementSibling, false); }
         else insertarAtomo({ id: `b${uid()}`, tipo: 'enlace', nombre: '', url: '' }, true);
       }
@@ -309,6 +317,7 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
     /* --- escritura --- */
     ED().addEventListener('input', (e) => {
       const at = e.target.closest('.ed-atom');
+      if (at && e.target.dataset.cel) { const b = atomos[at.dataset.id], [i, j] = e.target.dataset.cel.split(',').map(Number); if (b?.filas?.[i]) b.filas[i][j] = e.target.value; return; }
       if (at) { const b = atomos[at.dataset.id], f = e.target.dataset.f; if (b && f) { b[f] = e.target.value; if (e.target.tagName === 'TEXTAREA') autoAlto(e.target); } return; }
       const bs = bloquesSel();
       if (bs.length === 1 && tipoDe(bs[0]) === 'texto') {
@@ -362,6 +371,17 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
     ED().addEventListener('click', (e) => {
       const at = e.target.closest('.ed-atom'); if (!at) return; const b = atomos[at.dataset.id];
       const lay = e.target.closest('[data-lay]'); if (lay && b) { b.diseno = lay.dataset.lay; recargarAtomo(at); return; }
+      const tt = e.target.closest('[data-t]')?.dataset.t;
+      if (tt && b?.filas) {   // tabla: filas y columnas
+        const ancho = b.filas[0]?.length || 1;
+        if (tt === '+f') b.filas.push(Array(ancho).fill(''));
+        else if (tt === '+c' && ancho < 12) b.filas.forEach((f) => f.push(''));
+        else if (tt === '-f' && b.filas.length > 1) b.filas.pop();
+        else if (tt === '-c' && ancho > 1) b.filas.forEach((f) => f.pop());
+        else if (tt === 'enc') b.encabezado = e.target.checked ? 1 : 0;
+        else return;
+        recargarAtomo(at); return;
+      }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'up') { const p = at.previousElementSibling; if (p) at.after(p); asegurarCola(); return; }
       if (a === 'down') { const n = at.nextElementSibling; if (n) at.before(n); asegurarCola(); return; }
@@ -415,7 +435,7 @@ window.PMDocEditor = function ({ me, proyectos = [], carpetas = [] }) {
     f.onsubmit = async (e) => {
       e.preventDefault();
       if (!titulo.value.trim()) { titulo.focus(); return; }
-      const bloques = bloquesDesdeEditor().filter((b) => b.tipo !== 'enlace' || (b.url || '').trim());
+      const bloques = bloquesDesdeEditor().filter((b) => (b.tipo !== 'enlace' || (b.url || '').trim()) && (b.tipo !== 'tabla' || b.filas.some((f) => f.some((x) => String(x).trim()))));
       if (bloques.some((b) => b.tipo === 'enlace' && !/^https:\/\//i.test(b.url.trim()))) { toast('Los enlaces deben empezar por https://', false); return; }
       bloques.forEach((b) => { delete b.id; if (b.tipo === 'enlace') { b.url = b.url.trim(); if (!(b.nombre || '').trim()) b.nombre = b.url; } if (b.tipo === 'archivo' && !(b.nombre || '').trim()) b.nombre = 'Archivo'; });
       const primero = bloques.find((b) => b.tipo === 'texto' && b.texto.trim());

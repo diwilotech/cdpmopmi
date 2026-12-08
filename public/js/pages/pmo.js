@@ -357,7 +357,7 @@
       try {
         const r = await api(row ? `/api/proyectos/proyectos/${row.id}` : '/api/proyectos/proyectos', { method: row ? 'PATCH' : 'POST', body });
         m.hide(); toast(row ? 'Guardado' : `Proyecto ${r.codigo || ''} creado`); await lista(true);
-        if (!row && cat.docs?.modo === 'externo') await carpetaExterna(r.id, cat.docs);
+        if (!row && ['externo', 'ambos'].includes(cat.docs?.modo)) await carpetaExterna(r.id, cat.docs);
         done(row ? row.id : r.id);
       } catch (x) { err.textContent = x.message; }
     };
