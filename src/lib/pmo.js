@@ -209,6 +209,7 @@ export async function indicadores(env, businessId, soloId = null) {
       // Desempeño como en el original: % de método, costo y tiempo, y el global (promedio de los tres)
       p_metodo: metodo == null ? null : Math.round(Math.min(1, metodo) * 100), p_costo: Math.round(sCosto), p_tiempo: Math.round(sTiempo),
       p_global: Math.round(((metodo == null ? sMetodo : Math.min(1, metodo) * 100) + sCosto + sTiempo) / 3),
+      medible: (T.get(p.id) || []).length > 0 || cs.length > 0 || !!met?.n,
       entregables: es.length, aprobados: aprob,
       salud: activo ? salud : null, semaforo: !activo ? 'gris' : salud >= 90 ? 'verde' : salud >= 70 ? 'amarillo' : 'rojo',
       riesgos_abiertos: rs.filter((x) => x.estado !== 'cerrado').length, riesgos_altos: riesgosAltos,

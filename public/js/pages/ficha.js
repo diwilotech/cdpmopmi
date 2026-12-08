@@ -320,37 +320,47 @@
     // ---------- Evaluación financiera: indicadores (VPN, TIR, payback, comentarios) y riesgo de oportunidad perdida ----------
     async function financiera(cuerpo) {
       const fin = f.financiera, op = f.oportunidad;
-      cuerpo.innerHTML = cab('bi-graph-up-arrow', 'Evaluación financiera detallada', 'Análisis profundo de la salud financiera del proyecto y su retorno de inversión: VPN (valor presente neto), TIR (tasa interna de retorno) y payback para tomar decisiones estratégicas.')
-        + tarjeta('<i class="bi bi-bar-chart me-1"></i>Indicadores financieros', '#16a34a', fin.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0 dw-table"><thead><tr><th>Fecha</th><th>Tipo</th><th class="text-end">Ahorro mensual</th><th class="text-end">Ahorro anual / Riesgo</th><th class="text-end">VPN</th><th class="text-end">TIR (%)</th><th class="text-end">Payback (año)</th><th>Comentario</th><th></th></tr></thead><tbody>${fin.map((x) => `<tr data-id="${x.id}"><td>${esc(x.fecha || '')}</td><td>${x.tipo === 'riesgo' ? '<span class="badge text-bg-danger">Riesgo</span>' : '<span class="badge text-bg-success">Ahorro</span>'}</td>
-            <td class="text-end">${x.ahorro_mensual != null ? money(x.ahorro_mensual) : '—'}</td><td class="text-end">${x.tipo === 'riesgo' ? money(x.riesgo_anio) : x.ahorro_anual != null ? money(x.ahorro_anual) : '—'}</td><td class="text-end">${x.vpn != null ? money(x.vpn) : '—'}</td><td class="text-end">${x.tir != null ? `${String(x.tir).replace('.', ',')}%` : '—'}</td><td class="text-end">${x.payback != null ? String(x.payback).replace('.', ',') : '—'}</td><td class="small">${esc(x.comentario || '')}</td>
-            <td class="text-end text-nowrap">${ed() ? '<button class="btn btn-sm btn-outline-secondary" data-fin="editar" aria-label="Editar"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-danger" data-fin="borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>' : ''}</td></tr>`).join('')}</tbody></table></div>`
-          : '<p class="small text-body-secondary mb-0 text-center">No hay datos financieros.</p>', { botones: btnH('data-nuevo-fin', 'bi-plus-lg', 'Añadir indicador') })
+      const CATS = ['Técnico', 'Financiero', 'Operativo', 'Regulatorio', 'De mercado', 'Reputación', 'Estratégico'];
+      const num = (v, d = 1) => (v == null ? '—' : String(Math.round(v * 10 ** d) / 10 ** d).replace('.', ','));
+      cuerpo.innerHTML = cab('bi-graph-up-arrow', 'Evaluación financiera detallada', 'Escribe el ahorro mensual, el periodo a evaluar (12, 24, 36… meses), la inversión y la tasa de descuento: el VPN, la TIR y el payback se calculan solos.')
+        + tarjeta('<i class="bi bi-bar-chart me-1"></i>Indicadores financieros', '#16a34a', fin.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0 dw-table"><thead><tr><th>Fecha</th><th class="text-end">Ahorro mensual</th><th class="text-end">Periodo</th><th class="text-end">Ahorro en el periodo</th><th class="text-end">Inversión</th><th class="text-end">Tasa</th><th class="text-end">VPN</th><th class="text-end">TIR (anual)</th><th class="text-end">Payback</th><th>Comentario</th><th></th></tr></thead><tbody>${fin.map((x) => {
+            const ok = x.periodo_meses != null;
+            return `<tr data-id="${x.id}"><td class="text-nowrap">${esc(x.fecha || '')}</td><td class="text-end">${money(x.ahorro_mensual)}</td><td class="text-end">${ok ? `${x.periodo_meses} meses` : '—'}</td><td class="text-end">${ok ? money(x.ahorro_total) : '—'}</td><td class="text-end">${ok ? money(x.inversion) : '—'}</td><td class="text-end">${ok ? `${num(x.tasa)}%` : '—'}</td>
+            <td class="text-end fw-semibold ${x.vpn < 0 ? 'text-danger' : 'text-success'}">${x.vpn != null ? money(x.vpn) : '—'}</td><td class="text-end">${x.tir != null ? `${num(x.tir)}%` : '—'}</td>
+            <td class="text-end ${x.payback_meses != null && ok && x.payback_meses > x.periodo_meses ? 'text-danger' : ''}" title="${x.payback_meses != null && ok && x.payback_meses > x.periodo_meses ? 'No se recupera dentro del periodo' : ''}">${x.payback_meses != null ? `${num(x.payback_meses)} meses` : '—'}</td><td class="small">${esc(x.comentario || '')}</td>
+            <td class="text-end text-nowrap">${ed() ? '<button class="btn btn-sm btn-outline-secondary" data-fin="editar" aria-label="Editar"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-danger" data-fin="borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>' : ''}</td></tr>`; }).join('')}</tbody></table></div>`
+          : '<p class="small text-body-secondary mb-0 text-center">No hay datos financieros.</p>', { botones: btnH('data-nuevo-fin', 'bi-plus-lg', 'Añadir indicador'), pie: 'VPN = valor presente del ahorro de cada mes (a la tasa de descuento) menos la inversión. TIR = tasa que deja el VPN en cero. Payback = meses para recuperar la inversión con el ahorro mensual.' })
         + '<p class="small text-body-secondary">Evalúa los posibles riesgos del proyecto cuantificando su impacto financiero y probabilidad, para anticipar pérdidas y tomar acciones que protejan el valor y los objetivos del proyecto.</p>'
-        + tarjeta('<i class="bi bi-exclamation-triangle me-1"></i>Riesgo de oportunidad perdida', '#e46f7a', op.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0 dw-table"><thead><tr><th>Fecha</th><th>Categoría</th><th class="text-end">Probabilidad</th><th class="text-end">Impacto</th><th>Impacto detallado</th><th class="text-end">Nivel de riesgo</th><th></th></tr></thead><tbody>${op.map((x) => `<tr data-id="${x.id}"><td>${esc(x.fecha || '')}</td><td>${esc(x.categoria || '')}</td><td class="text-end">${x.probabilidad ?? '—'}%</td><td class="text-end">${x.impacto ?? '—'}%</td><td class="small">${esc(x.impacto_detallado || '')}</td><td class="text-end" style="${colorNivel(x.nivel)}">${x.nivel ?? '—'}%</td>
-            <td class="text-end">${ed() ? '<button class="btn btn-sm btn-outline-danger" data-op="borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small text-body-secondary mb-0">Sin riesgos de oportunidad registrados.</p>', { botones: btnH('data-nuevo-op', 'bi-plus-lg', 'Añadir riesgo') });
+        + tarjeta('<i class="bi bi-exclamation-triangle me-1"></i>Riesgo de oportunidad perdida', '#e46f7a', op.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0 dw-table"><thead><tr><th>Fecha</th><th>Categoría</th><th class="text-end">Probabilidad</th><th class="text-end">Impacto</th><th>Impacto detallado</th><th class="text-end">Nivel de riesgo</th><th></th></tr></thead><tbody>${[...op].sort((a, b) => (b.nivel ?? 0) - (a.nivel ?? 0)).map((x) => `<tr data-id="${x.id}"><td class="text-nowrap">${esc(x.fecha || '')}</td><td><span class="badge text-bg-light border">${esc(x.categoria || '—')}</span></td><td class="text-end">${x.probabilidad ?? '—'}%</td><td class="text-end">${x.impacto ?? '—'}%</td><td class="small">${esc(x.impacto_detallado || '')}</td><td class="text-end fw-semibold" style="${colorNivel(x.nivel)}">${x.nivel ?? '—'}%</td>
+            <td class="text-end text-nowrap">${ed() ? '<button class="btn btn-sm btn-outline-secondary" data-op="editar" aria-label="Editar"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-danger" data-op="borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small text-body-secondary mb-0">Sin riesgos de oportunidad registrados.</p>', { botones: btnH('data-nuevo-op', 'bi-plus-lg', 'Añadir riesgo'), pie: 'Nivel de riesgo = probabilidad × impacto. Ordenados del más alto al más bajo.' });
+      const n = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
       const formFin = async (x) => {
         const out = await C.form({ title: x ? 'Editar indicador financiero' : 'Añadir indicador financiero', fields: [
-          { k: 'tipo', label: 'Tipo de indicador', type: 'select', options: [['ahorro', 'Ahorro'], ['riesgo', 'Riesgo']] }, { k: 'fecha', label: 'Fecha', type: 'date' },
-          { k: 'ahorro_mensual', label: 'Ahorro mensual', type: 'money' }, { k: 'ahorro_anual', label: 'Ahorro anual (vacío = mensual × 12)', type: 'money' },
-          { k: 'vpn', label: 'VPN (si aplica)', type: 'int' }, { k: 'tir', label: 'TIR % (si aplica)' }, { k: 'payback', label: 'Payback (años)' },
-          { k: 'riesgo_anio', label: 'Riesgo año corrido (si es riesgo)', type: 'money' }, { k: 'comentario', label: 'Comentario', type: 'long' }], values: x || { tipo: 'ahorro', fecha: C.todayCo() } });
+          { k: 'fecha', label: 'Fecha', type: 'date' }, { k: 'ahorro_mensual', label: 'Ahorro mensual', type: 'money', required: true },
+          { k: 'periodo_meses', label: 'Periodo a evaluar (meses)', type: 'int', required: true, placeholder: '12, 24, 36…' },
+          { k: 'inversion', label: 'Inversión', type: 'money', hint: 'vacío = presupuesto del proyecto' }, { k: 'tasa', label: 'Tasa de descuento anual %', placeholder: '12' },
+          { k: 'comentario', label: 'Comentarios', type: 'long' }], values: x ? { ...x } : { fecha: C.todayCo(), periodo_meses: 12, tasa: 12, inversion: f.proyecto.presupuesto || '' } });
         if (!out) return;
-        const n = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
-        const body = { tipo: out.tipo, fecha: out.fecha || null, ahorro_mensual: n(out.ahorro_mensual), ahorro_anual: n(out.ahorro_anual), vpn: n(out.vpn), tir: n(out.tir), payback: n(out.payback), riesgo_anio: n(out.riesgo_anio), comentario: out.comentario };
-        await guardar(() => (x ? api(`/api/flujo/financiera/${x.id}`, { method: 'PATCH', body }) : api('/api/flujo/financiera', { method: 'POST', body: { ...body, proyecto_id: id } })), 'Indicador guardado');
+        const body = { fecha: out.fecha || null, ahorro_mensual: n(out.ahorro_mensual), periodo_meses: n(out.periodo_meses), inversion: n(out.inversion), tasa: n(out.tasa), comentario: out.comentario };
+        await guardar(() => (x ? api(`/api/flujo/financiera/${x.id}`, { method: 'PATCH', body }) : api('/api/flujo/financiera', { method: 'POST', body: { ...body, proyecto_id: id } })), 'Indicador calculado');
+      };
+      const formOp = async (x) => {
+        const pcts = Array.from({ length: 11 }, (_, i) => [i * 10, `${i * 10}%`]);
+        const out = await C.form({ title: x ? 'Editar riesgo de oportunidad perdida' : 'Riesgo de oportunidad perdida', fields: [{ k: 'categoria', label: 'Categoría', type: 'select', required: true, options: [['', 'Elige…'], ...CATS.map((c) => [c, c])] }, { k: 'fecha', label: 'Fecha', type: 'date' },
+          { k: 'probabilidad', label: 'Probabilidad', type: 'select', options: pcts }, { k: 'impacto', label: 'Impacto', type: 'select', options: pcts },
+          { k: 'impacto_detallado', label: 'Impacto detallado', type: 'long' }], values: x || { fecha: C.todayCo(), probabilidad: 50, impacto: 50 } });
+        if (!out) return;
+        const body = { ...out, probabilidad: Number(out.probabilidad), impacto: Number(out.impacto) };
+        await guardar(() => (x ? api(`/api/flujo/oportunidad/${x.id}`, { method: 'PATCH', body }) : api('/api/flujo/oportunidad', { method: 'POST', body: { ...body, proyecto_id: id } })), 'Riesgo guardado');
       };
       cuerpo.querySelector('[data-nuevo-fin]')?.addEventListener('click', () => formFin(null));
-      cuerpo.querySelector('[data-nuevo-op]')?.addEventListener('click', async () => {
-        const out = await C.form({ title: 'Riesgo de oportunidad perdida', fields: [{ k: 'categoria', label: 'Categoría', required: true }, { k: 'fecha', label: 'Fecha', type: 'date' },
-          { k: 'probabilidad', label: 'Probabilidad', type: 'select', options: Array.from({ length: 11 }, (_, i) => [i * 10, `${i * 10}%`]) }, { k: 'impacto', label: 'Impacto', type: 'select', options: Array.from({ length: 11 }, (_, i) => [i * 10, `${i * 10}%`]) },
-          { k: 'impacto_detallado', label: 'Impacto detallado', type: 'long' }], values: { fecha: C.todayCo(), probabilidad: 50, impacto: 50 } });
-        if (out) await guardar(() => api('/api/flujo/oportunidad', { method: 'POST', body: { ...out, proyecto_id: id, probabilidad: Number(out.probabilidad), impacto: Number(out.impacto) } }), 'Riesgo agregado');
-      });
+      cuerpo.querySelector('[data-nuevo-op]')?.addEventListener('click', () => formOp(null));
       cuerpo.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-fin],[data-op]'); if (!b) return;
         const rid = Number(b.closest('tr').dataset.id);
         if (b.dataset.fin === 'editar') return formFin(fin.find((x) => x.id === rid));
-        if ((b.dataset.fin === 'borrar' || b.dataset.op === 'borrar') && await confirm({ title: '¿Borrar este registro?' })) await guardar(() => api(`/api/flujo/${b.dataset.fin ? 'financiera' : 'oportunidad'}/${rid}`, { method: 'DELETE' }), 'Borrado');
+        if (b.dataset.op === 'editar') return formOp(op.find((x) => x.id === rid));
+        if (await confirm({ title: '¿Borrar este registro?' })) await guardar(() => api(`/api/flujo/${b.dataset.fin ? 'financiera' : 'oportunidad'}/${rid}`, { method: 'DELETE' }), 'Borrado');
       });
     }
 

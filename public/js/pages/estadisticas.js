@@ -40,7 +40,7 @@
     const { V, d, cuerpo } = await base(view);
     const pintar = () => {
       const todos = filtrar(d.rows).filter((r) => r.estado_flujo !== 'cancelado');
-      const med = todos.filter((r) => r.estado_flujo !== 'borrador');   // en borrador aún no se mide
+      const med = todos.filter((r) => r.medible);   // solo los que ya tienen cronograma, costos o documentos
       const grupo = (clave) => { const m = new Map(); for (const r of med) for (const k of clave(r)) { if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return [...m].map(([k, rs]) => ({ k, n: rs.length, metodo: prom(rs.map((r) => r.metodo)), costo: prom(rs.map((r) => r.costo)), tiempo: prom(rs.map((r) => r.tiempo)), global: prom(rs.map((r) => r.global)) })).sort((a, b) => (b.global ?? -1) - (a.global ?? -1)); };
       const porPlat = grupo((r) => [r.plataforma || 'Sin plataforma']);
       const porPM = grupo((r) => (r.pms.length ? r.pms.map((p) => p.nombre) : ['Sin PM']));

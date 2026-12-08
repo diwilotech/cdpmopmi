@@ -32,14 +32,41 @@ export const ENTITIES = {
     },
     beforeUpdate(c, row, before) { if (before.estado !== 'pendiente') throw new HttpError(400, 'La solicitud ya se decidió: no se cambia'); },
     beforeDelete(c, before) { if (before.estado === 'aprobada') throw new HttpError(400, 'Una solicitud aprobada no se borra'); } }),
-  financiera: hija({ table: 'pm_financiera', label: 'el indicador financiero', title: 'tipo', icono: 'bi-graph-up-arrow', search: ['comentario'], order: 'fecha DESC, id DESC',
-    fields: { proyecto_id: 'int!', fecha: 'date', tipo: ['ahorro', 'riesgo'], ahorro_mensual: 'money', ahorro_anual: 'money', vpn: 'int', tir: 'num', payback: 'num', riesgo_anio: 'money', comentario: 'long' },
-    beforeCreate(c, row) { row.fecha ||= today(); if (row.tipo === 'ahorro' && row.ahorro_mensual != null && row.ahorro_anual == null) row.ahorro_anual = row.ahorro_mensual * 12; row.creado_por = c.session?.user_id; } }),
+  financiera: hija({ table: 'pm_financiera', label: 'el indicador financiero', title: 'fecha', icono: 'bi-graph-up-arrow', search: ['comentario'], order: 'fecha DESC, id DESC',
+    fields: { proyecto_id: 'int!', fecha: 'date', ahorro_mensual: 'money', periodo_meses: 'int', inversion: 'money', tasa: 'num', comentario: 'long' },
+    async beforeCreate(c, row) { row.fecha ||= today(); row.tipo = 'ahorro'; await evaluar(c, row, {}); row.creado_por = c.session?.user_id; },
+    async beforeUpdate(c, row, before) { await evaluar(c, row, before); } }),
   oportunidad: hija({ table: 'pm_oportunidad', label: 'el riesgo de oportunidad perdida', title: 'categoria', icono: 'bi-exclamation-diamond', search: ['categoria', 'impacto_detallado'], order: 'id DESC',
     fields: { proyecto_id: 'int!', fecha: 'date', categoria: 'text', probabilidad: 'int', impacto: 'int', impacto_detallado: 'long' },
     beforeCreate(c, row) { row.fecha ||= today(); nivel(row, {}); },
     beforeUpdate(c, row, before) { nivel(row, before); } }),
 };
+// Evaluación por periodo: ahorro mensual A durante n meses contra la inversión I, descontado a la tasa anual (mensualizada).
+//   VPN = −I + Σ A/(1+r)^m · TIR = la tasa mensual que deja el VPN en 0, expresada anual · Payback = I/A meses
+export function calcularEvaluacion({ ahorro_mensual: A, periodo_meses: n, inversion: I, tasa }) {
+  const r = Math.pow(1 + (tasa || 0) / 100, 1 / 12) - 1;
+  const vp = (x) => (x === 0 ? A * n : (A * (1 - Math.pow(1 + x, -n))) / x);
+  const vpn = Math.round(vp(r) - I);
+  let tir = null;
+  if (I > 0 && A > 0) {
+    let lo = -0.99, hi = 10;
+    if (vp(lo) - I > 0 && vp(hi) - I < 0) { for (let k = 0; k < 200; k++) { const mid = (lo + hi) / 2; if (vp(mid) - I > 0) lo = mid; else hi = mid; } tir = Math.round((Math.pow(1 + lo, 12) - 1) * 1000) / 10; }
+  }
+  return { ahorro_total: Math.round(A * n), vpn, tir, payback_meses: A > 0 ? Math.round((I / A) * 10) / 10 : null };
+}
+async function evaluar(c, row, before) {
+  const v = { ...before, ...row };
+  if (!(v.ahorro_mensual > 0)) throw new HttpError(400, 'Escribe el ahorro mensual');
+  if (!(v.periodo_meses >= 1 && v.periodo_meses <= 240)) throw new HttpError(400, 'El periodo va de 1 a 240 meses');
+  if (v.tasa != null && (v.tasa < 0 || v.tasa > 100)) throw new HttpError(400, 'La tasa de descuento va de 0 a 100 %');
+  if (v.tasa == null) row.tasa = v.tasa = 12;
+  if (v.inversion == null) {
+    const p = await one(c.env, 'SELECT presupuesto FROM pm_proyectos WHERE id = ? AND business_id = ?', v.proyecto_id, c.businessId);
+    row.inversion = v.inversion = p?.presupuesto || 0;
+  }
+  const e = calcularEvaluacion(v);
+  Object.assign(row, e, { ahorro_anual: null, payback: null, riesgo_anio: null });
+}
 function nivel(row, before) {
   for (const k of ['probabilidad', 'impacto']) if (row[k] != null && (row[k] < 0 || row[k] > 100)) throw new HttpError(400, 'Probabilidad e impacto van de 0 a 100 %');
   const p = row.probabilidad ?? before.probabilidad, i = row.impacto ?? before.impacto;

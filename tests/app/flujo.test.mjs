@@ -34,8 +34,10 @@ export default async function ({ check, newBusiness, newMember }) {
     && (await A.app(`/api/flujo/costos/${p}`)).data.rows.some((r) => r.mes === mes && r.tipo === 'gcapex' && r.presupuesto === 3000 && r.ejecutado === 1200));
   check('Costos: B no lee los de A', (await B.app(`/api/flujo/costos/${p}`)).status === 404);
 
-  const fin = await PMx.app('/api/flujo/financiera', { method: 'POST', body: { proyecto_id: p, tipo: 'ahorro', ahorro_mensual: 1000, vpn: 5000, tir: 12.5, payback: 2.5 } });
-  check('Financiera: el ahorro anual sale de mensual × 12', fin.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.financiera[0].ahorro_anual === 12000);
+  const fin = await PMx.app('/api/flujo/financiera', { method: 'POST', body: { proyecto_id: p, ahorro_mensual: 1000, periodo_meses: 24, inversion: 12000, tasa: 0 } });
+  const f0 = (await A.app(`/api/proyectos/${p}/ficha`)).data.financiera[0];
+  check('Financiera: calcula VPN, TIR y payback sobre el periodo', fin.status === 201 && f0.ahorro_total === 24000 && f0.vpn === 12000 && f0.payback_meses === 12 && f0.tir > 100);
+  check('Financiera: sin periodo no pasa', (await PMx.app('/api/flujo/financiera', { method: 'POST', body: { proyecto_id: p, ahorro_mensual: 1000 } })).status === 400);
   const op = await PMx.app('/api/flujo/oportunidad', { method: 'POST', body: { proyecto_id: p, categoria: 'Mercado', probabilidad: 50, impacto: 60 } });
   check('Oportunidad perdida: nivel = p × i / 100', op.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.oportunidad[0].nivel === 30);
 
