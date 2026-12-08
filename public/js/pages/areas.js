@@ -27,6 +27,7 @@
     const [d, fc, ej] = await Promise.all([api('/api/proyectos/listado'), api('/api/proyectos/flujo-caja').then((x) => x.rows).catch(() => []),
       activos.has('ejecucion') ? api('/api/ejecucion/resumen').catch(() => null) : null]);
     let sub = sessionStorage.getItem('pm_areas_sub') || 'avance';
+    const plataEstado = (r) => `<div class="small fw-semibold">${esc(r.plataforma || 'Sin plataforma')}</div><span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(d.estados[r.estado_flujo])}</span>`;
     const anios = [...new Set([...d.filtros.anios, new Date().getFullYear()])].sort((a, b) => b - a);
     if (seg) seg.hidden = true;
     view.innerHTML = `<div class="dw-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-center">
@@ -62,11 +63,12 @@
       V.barras(g, { etiquetas: MESES, series: [{ nombre: 'Presupuestado', datos: P }, { nombre: 'Ejecutado', datos: E, color: '#F472B6' }], fmt: C.money });
       t.innerHTML = porPM(rs, (r, pm) => {
         const pe = r.bac ? Math.round((r.ac / r.bac) * 100) : 0, otros = r.pms.filter((p) => p.id !== pm);
-        return `<tr><td>${proy(r)}${otros.length ? `<div class="small text-body-secondary">con ${otros.map((p) => esc(p.nombre)).join(', ')}</div>` : ''}</td><td>${esc(r.plataforma || '—')}</td><td>${estado(r)}</td>
-          <td class="text-end">${C.money(r.bac)}</td><td class="text-end ${r.sobrecosto ? 'text-danger fw-semibold' : ''}">${C.money(r.ac)}</td>
-          <td><div class="d-flex gap-2 align-items-center">${barra(pe, pe > 100 ? '#dc2626' : '#F472B6')}<span class="small">${pe}%</span></div></td>
-          <td><div class="d-flex gap-2 align-items-center">${barra(r.avance)}<span class="small text-nowrap">${pct(r.avance)} / ${pct(r.avance_plan)}</span></div></td></tr>`;
-      }, ['Proyecto', 'Plataforma', 'Estado', '>Presupuesto', '>Ejecutado', '% ejecución', 'Avance real / plan'],
+        return `<tr><td>${proy(r)}${otros.length ? `<div class="small text-body-secondary">con ${otros.map((p) => esc(p.iniciales || p.nombre)).join(', ')}</div>` : ''}</td>
+          <td>${plataEstado(r)}</td>
+          <td class="text-end text-nowrap"><div>${C.money(r.bac)}</div><div class="small ${r.sobrecosto ? 'text-danger fw-semibold' : 'text-body-secondary'}">${C.money(r.ac)} ejecutado</div></td>
+          <td style="min-width:170px"><div class="d-flex gap-2 align-items-center">${barra(pe, pe > 100 ? '#dc2626' : '#F472B6')}<span class="small">${pe}%</span></div>
+            <div class="small text-body-secondary mt-1">Avance real ${pct(r.avance)} · plan ${pct(r.avance_plan)}</div></td></tr>`;
+      }, ['Proyecto', 'Plataforma · estado', '>Presupuesto · ejecutado', 'Ejecución del presupuesto · avance'],
       (xs) => { const b = xs.reduce((s, r) => s + (r.bac || 0), 0), a = xs.reduce((s, r) => s + (r.ac || 0), 0); return `${C.money(a)} de ${C.money(b)} ejecutado`; });
     }
 
@@ -125,9 +127,9 @@
         gt.textContent = 'Entregables por fase: total vs. aprobados'; gs.textContent = `${suma(() => true)} entregables · ${suma((x) => x.estado === 'aprobado')} aprobados · ${suma((x) => x.estado === 'en_revision')} en revisión · documentos de la metodología: ${base.reduce((s, r) => s + docN(r), 0)} de ${base.reduce((s, r) => s + docReq(r), 0)}`;
         V.barras(g, { etiquetas: Object.values(PM.FASES), series: [{ nombre: 'Total', datos: Object.keys(PM.FASES).map((fz) => suma((x) => x.fase === fz)), color: '#94a3b8' }, { nombre: 'Aprobados', datos: Object.keys(PM.FASES).map((fz) => suma((x) => x.fase === fz && x.estado === 'aprobado')), color: '#16a34a' }], fmt: String });
         const faltan = base.map((r) => { const o = porP.get(r.id) || { total: 0, aprob: 0 }; const fe = o.total - o.aprob, fd = Math.max(0, docReq(r) - docN(r)); return { r, o, fe, fd, n: fe + fd }; }).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
-        t.innerHTML = '<h3 class="h6">Proyectos a los que les faltan entregables o documentos</h3>' + tabla(['Proyecto', 'Plataforma', 'PM', 'Estado', 'Entregables aprobados', 'Documentos por etapa', 'Le faltan'], faltan.map(({ r, o, fe, fd, n }) => `<tr><td>${proy(r)}</td><td>${esc(r.plataforma || '—')}</td><td>${pms(r)}</td><td>${estado(r)}</td>
-          <td data-order="${o.total ? o.aprob / o.total : 1}">${o.total ? `<div class="d-flex gap-2 align-items-center">${barra(Math.round((o.aprob / o.total) * 100), '#16a34a')}<span class="small text-nowrap">${o.aprob}/${o.total}</span></div>` : '<span class="small text-body-secondary">—</span>'}</td>
-          <td class="small text-nowrap">${ETAPAS.map(([k, l]) => { const req = d.requeridos[k] || 0, nn = Math.min(r.docs[k]?.n || 0, req); return req ? `<span class="badge ${nn >= req ? 'text-bg-success' : 'text-bg-light border'} me-1" title="${l}">${l.slice(0, 3)} ${nn}/${req}</span>` : ''; }).join('')}</td>
+        t.innerHTML = '<h3 class="h6">Proyectos a los que les faltan entregables o documentos</h3>' + tabla(['Proyecto', 'PM', 'Plataforma · estado', 'Documentos por etapa · entregables aprobados', 'Le faltan'], faltan.map(({ r, o, fe, fd, n }) => `<tr><td>${proy(r)}</td><td>${pms(r)}</td><td>${plataEstado(r)}</td>
+          <td><div class="small text-nowrap">${ETAPAS.map(([k, l]) => { const req = d.requeridos[k] || 0, nn = Math.min(r.docs[k]?.n || 0, req); return req ? `<span class="badge ${nn >= req ? 'text-bg-success' : 'text-bg-light border'} me-1" title="${l}">${l.slice(0, 3)} ${nn}/${req}</span>` : ''; }).join('')}</div>
+            ${o.total ? `<div class="d-flex gap-2 align-items-center mt-1" title="Entregables aprobados">${barra(Math.round((o.aprob / o.total) * 100), '#16a34a')}<span class="small text-nowrap">${o.aprob}/${o.total} entregables</span></div>` : '<div class="small text-body-secondary mt-1">Sin entregables</div>'}</td>
           <td data-order="${n}"><span class="badge rounded-pill text-bg-${n >= 3 ? 'danger' : n === 2 ? 'warning' : 'secondary'}" title="${fe} entregable(s) · ${fd} documento(s)">${n === 1 ? 'Le falta 1' : `Le faltan ${n}`}</span></td></tr>`));
         return;
       }
@@ -139,13 +141,13 @@
       gt.textContent = 'Calidad: calificación de los documentos y revisión de los entregables';
       gs.textContent = 'Calidad = que lo entregado cumpla lo que se pidió (criterios de aceptación). Buena ≥ 80 · Media 60–79 · Baja < 60';
       V.dona(g, [['buena', 'Buena (≥ 80)', '#16a34a'], ['media', 'Media (60–79)', '#d97706'], ['baja', 'Baja (< 60)', '#dc2626'], ['sin', 'Sin calificar', '#94a3b8']].map(([k, nombre, color]) => ({ nombre, color, valor: filas.filter((x) => banda(x.cal) === k).length })), { centro: 'Proyectos', fmt: String });
-      t.innerHTML = tabla(['Proyecto', 'Plataforma', 'PM', 'Estado', ...ETAPAS.map(([, l]) => l), '>Entregables que no cumplen', 'Calificación', 'Revisión'], filas.sort((a, b) => (a.cal ?? 101) - (b.cal ?? 101)).map(({ r, o, cal }) => {
+      t.innerHTML = tabla(['Proyecto', 'PM', 'Plataforma · estado', 'Calificación por etapa', 'Calificación · revisión'], filas.sort((a, b) => (a.cal ?? 101) - (b.cal ?? 101)).map(({ r, o, cal }) => {
         const revisar = (cal != null && cal < 80) || o.no > 0;
-        return `<tr><td>${proy(r)}</td><td>${esc(r.plataforma || '—')}</td><td>${pms(r)}</td><td>${estado(r)}</td>
-          ${lineas.map((k) => { const x = r.docs[k]; return `<td class="text-end small ${x ? tono(x.prom) : 'text-body-secondary'}">${x ? `${x.prom}%` : '—'}</td>`; }).join('')}
-          <td class="text-end ${o.no ? 'text-danger fw-semibold' : ''}">${o.no || '—'}</td>
-          <td data-order="${cal ?? -1}">${cal != null ? `<div class="d-flex gap-2 align-items-center">${barra(cal, cal >= 80 ? '#16a34a' : cal >= 60 ? '#d97706' : '#dc2626')}<span class="small">${cal}%</span></div>` : '<span class="small text-body-secondary">Sin calificar</span>'}</td>
-          <td>${revisar ? '<span class="badge text-bg-danger">Revisar</span>' : cal != null ? '<span class="badge text-bg-success">Buena</span>' : '<span class="badge text-bg-light border">Pendiente</span>'}</td></tr>`; }));
+        return `<tr><td>${proy(r)}</td><td>${pms(r)}</td><td>${plataEstado(r)}</td>
+          <td><div class="small text-nowrap">${ETAPAS.map(([k, l]) => { const x = r.docs[k]; return `<span class="badge ${x ? (x.prom >= 80 ? 'text-bg-success' : x.prom >= 60 ? 'text-bg-warning' : 'text-bg-danger') : 'text-bg-light border text-body-secondary'} me-1" title="${l}">${l.slice(0, 3)} ${x ? `${x.prom}%` : '—'}</span>`; }).join('')}</div>
+            ${o.no ? `<div class="small text-danger fw-semibold mt-1">${o.no} entregable(s) no cumplen</div>` : ''}</td>
+          <td data-order="${cal ?? -1}" style="min-width:160px">${cal != null ? `<div class="d-flex gap-2 align-items-center">${barra(cal, cal >= 80 ? '#16a34a' : cal >= 60 ? '#d97706' : '#dc2626')}<span class="small">${cal}%</span></div>` : '<span class="small text-body-secondary">Sin calificar</span>'}
+            <div class="mt-1">${revisar ? '<span class="badge text-bg-danger">Revisar</span>' : cal != null ? '<span class="badge text-bg-success">Buena</span>' : '<span class="badge text-bg-light border">Pendiente</span>'}</div></td></tr>`; }));
     }
     pintar();
   }
