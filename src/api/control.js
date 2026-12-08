@@ -10,15 +10,24 @@ import { hija, indicadores, alertas } from '../lib/pmo.js';
 import { decidir } from '../lib/aprobar.js';
 
 const MOD = 'control';
+// La matriz del original va en porcentajes (0–100 %, de 10 en 10); la escala 1–5 se calcula sola para el semáforo, las alertas y la matriz 5×5
+const a5 = (pct) => Math.min(5, Math.max(1, Math.ceil((pct || 0) / 20)));
 const escala = (c, row) => {
+  for (const k of ['prob_pct', 'imp_pct', 'prob_post_pct', 'imp_post_pct']) if (row[k] != null && (row[k] < 0 || row[k] > 100)) throw new HttpError(400, 'Probabilidad e impacto van de 0 a 100 %');
+  if (row.prob_pct != null) row.probabilidad = a5(row.prob_pct);
+  if (row.imp_pct != null) row.impacto = a5(row.imp_pct);
+  if (row.prob_post_pct != null) row.prob_residual = a5(row.prob_post_pct);
+  if (row.imp_post_pct != null) row.imp_residual = a5(row.imp_post_pct);
   for (const k of ['probabilidad', 'impacto', 'prob_residual', 'imp_residual']) if (row[k] != null && (row[k] < 1 || row[k] > 5)) throw new HttpError(400, 'Probabilidad e impacto van de 1 a 5');
+  for (const k of ['estado_preventivas', 'estado_correctivas']) if (row[k] && !['Por hacer', 'En progreso', 'Listo'].includes(row[k])) throw new HttpError(400, 'Estado no válido');
 };
 
 export const ENTITIES = {
   riesgos: hija({ table: 'pm_riesgos', label: 'el riesgo', title: 'descripcion', icono: 'bi-shield-exclamation', search: ['descripcion', 'causa', 'categoria', 'responsable'], order: 'proyecto_id, probabilidad * impacto DESC',
     fields: { proyecto_id: 'int!', tipo: ['amenaza', 'oportunidad'], categoria: 'text', descripcion: 'text!', causa: 'long', efecto: 'long', probabilidad: 'int', impacto: 'int',
       estrategia: ['mitigar', 'evitar', 'transferir', 'aceptar', 'explotar', 'mejorar', 'compartir', 'escalar'], plan: 'long', responsable: 'text', fecha_revision: 'date',
-      estado: ['identificado', 'en_tratamiento', 'materializado', 'cerrado'], prob_residual: 'int', imp_residual: 'int', impacto_costo: 'money' },
+      estado: ['identificado', 'en_tratamiento', 'materializado', 'cerrado'], prob_residual: 'int', imp_residual: 'int', impacto_costo: 'money',
+      tipo_riesgo: 'text', prob_pct: 'int', imp_pct: 'int', prob_post_pct: 'int', imp_post_pct: 'int', estado_preventivas: 'text', correctivas: 'long', estado_correctivas: 'text' },
     beforeCreate: escala, beforeUpdate: escala }),
   cambios: hija({ table: 'pm_cambios', label: 'la solicitud de cambio', title: 'titulo', icono: 'bi-arrow-left-right', search: ['titulo', 'descripcion', 'solicitado_por'], order: 'proyecto_id, id DESC',
     fields: { proyecto_id: 'int!', titulo: 'text!', descripcion: 'long', motivo: 'long', solicitado_por: 'text', fecha: 'date', impacto_dias: 'int', impacto_costo: 'int', impacto_alcance: 'long',

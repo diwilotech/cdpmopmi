@@ -36,7 +36,7 @@ export const RECURSOS = hija({ table: 'pm_recursos', label: 'la persona del equi
 export const ENTITIES = {
   tareas: TAREAS,
   costos: hija({ table: 'pm_costos', label: 'la línea de costo', title: 'rubro', icono: 'bi-cash-coin', search: ['rubro', 'nota'], order: 'proyecto_id, mes, tipo',
-    fields: { proyecto_id: 'int!', mes: 'month', tipo: ['capex', 'opex'], rubro: 'text', presupuesto: 'money', ejecutado: 'money', nota: 'long' },
+    fields: { proyecto_id: 'int!', mes: 'month', tipo: ['capex', 'gcapex', 'opex'], rubro: 'text', presupuesto: 'money', ejecutado: 'money', nota: 'long' },
     beforeCreate: (c, row) => { if (!row.mes) throw new HttpError(400, 'Falta el mes'); } }),
   recursos: RECURSOS,
 };

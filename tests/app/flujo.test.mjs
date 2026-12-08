@@ -1,0 +1,48 @@
+// Flujo del programa original: lista de proyectos, estados (Borrador → Ideación… exige aprobador), documentos por etapa,
+// solicitudes de orden interna (aprobadas suman al presupuesto), grilla de costos, evaluación financiera e historial de órdenes.
+export default async function ({ check, newBusiness, newMember }) {
+  const A = await newBusiness('Flujo Uno', { login: true });
+  const B = await newBusiness('Flujo Dos', { login: true });
+  const PMx = await newMember(A.id, 'staff');
+  const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+  const p = (await A.app('/api/proyectos/proyectos', { method: 'POST', body: { codigo: 'FL-1', nombre: 'Proyecto flujo', estado: 'propuesta', fecha_inicio: hoy, presupuesto: 100000 } })).data.id;
+  const yoPM = (await PMx.app('/api/me')).data.user.id;
+  await A.app(`/api/proyectos/${p}/pms`, { method: 'PUT', body: { user_ids: [yoPM] } });
+
+  const l = (await A.app('/api/proyectos/listado')).data;
+  check('Listado: muestra el proyecto en Borrador con año y filtros', l.rows.some((r) => r.id === p && r.estado_flujo === 'borrador' && r.anio === Number(hoy.slice(0, 4))) && Array.isArray(l.filtros.pms));
+  check('Aislamiento: B no ve la lista de A', (await B.app('/api/proyectos/listado')).data.rows.length === 0);
+  check('Estado: el PM no saca el proyecto de Borrador (403)', (await PMx.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'ideacion' } })).status === 403);
+  check('Estado: el propietario lo pasa a Ideación', (await A.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'ideacion' } })).status === 200);
+  check('Estado: el PM lo avanza a Factibilidad', (await PMx.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'factibilidad' } })).status === 200
+    && (await A.app(`/api/proyectos/${p}/ficha`)).data.proyecto.estado_flujo === 'factibilidad');
+
+  const d = await PMx.app('/api/flujo/metodo', { method: 'POST', body: { proyecto_id: p, linea: 'ideacion', nombre: 'Plan de proyecto', tipo: 'DOC', enlace: 'https://example.com/plan', calificacion: 80 } });
+  check('Documentos: el PM agrega uno a Ideación', d.status === 201);
+  check('Documentos: calificación fuera de 0–100 no pasa', (await PMx.app(`/api/flujo/metodo/${d.data.id}`, { method: 'PATCH', body: { calificacion: 150 } })).status === 400);
+  check('Aislamiento: B no ve el documento de A', (await B.app(`/api/flujo/metodo/${d.data.id}`, { method: 'PATCH', body: { calificacion: 10 } })).status === 404);
+
+  const s = await PMx.app('/api/flujo/solicitudes', { method: 'POST', body: { proyecto_id: p, capex: 50000, opex: 10000, comentario: 'Ampliación' } });
+  check('Solicitud OI: el PM la crea pendiente', s.status === 201 && (await A.app('/api/oficina/pendientes')).data.items.some((x) => x.tipo === 'solicitud' && x.id === s.data.id));
+  check('Solicitud OI: vacía no pasa', (await PMx.app('/api/flujo/solicitudes', { method: 'POST', body: { proyecto_id: p } })).status === 400);
+  check('Solicitud OI: aprobada suma al presupuesto', (await A.app('/api/oficina/decidir', { method: 'POST', body: { tipo: 'solicitud', id: s.data.id, decision: 'aprobado' } })).status === 200
+    && (await A.app(`/api/proyectos/${p}/ficha`)).data.proyecto.presupuesto === 160000);
+
+  const mes = `${hoy.slice(0, 7)}`;
+  check('Costos: guarda una celda aprobada y otra ejecutada', (await PMx.app(`/api/flujo/costos/${p}`, { method: 'PUT', body: { mes, tipo: 'gcapex', campo: 'presupuesto', valor: 3000 } })).status === 200
+    && (await PMx.app(`/api/flujo/costos/${p}`, { method: 'PUT', body: { mes, tipo: 'gcapex', campo: 'ejecutado', valor: 1200 } })).status === 200
+    && (await A.app(`/api/flujo/costos/${p}`)).data.rows.some((r) => r.mes === mes && r.tipo === 'gcapex' && r.presupuesto === 3000 && r.ejecutado === 1200));
+  check('Costos: B no lee los de A', (await B.app(`/api/flujo/costos/${p}`)).status === 404);
+
+  const fin = await PMx.app('/api/flujo/financiera', { method: 'POST', body: { proyecto_id: p, tipo: 'ahorro', ahorro_mensual: 1000, vpn: 5000, tir: 12.5, payback: 2.5 } });
+  check('Financiera: el ahorro anual sale de mensual × 12', fin.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.financiera[0].ahorro_anual === 12000);
+  const op = await PMx.app('/api/flujo/oportunidad', { method: 'POST', body: { proyecto_id: p, categoria: 'Mercado', probabilidad: 50, impacto: 60 } });
+  check('Oportunidad perdida: nivel = p × i / 100', op.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.oportunidad[0].nivel === 30);
+
+  const o = (await PMx.app('/api/oficina/ordenes', { method: 'POST', body: { proyecto_id: p, orden: '700100', tipo_orden: 'Gasto', inversion: 'opex', centro_costo: '4799', presupuesto: 20000 } })).data.id;
+  const h = (await PMx.app(`/api/oficina/ordenes/${o}/historial`)).data.rows;
+  check('Órdenes internas: queda el historial de creación', h.length === 1 && /Borrador/.test(h[0].accion));
+
+  const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
+  check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));
+}

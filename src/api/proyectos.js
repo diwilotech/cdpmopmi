@@ -9,12 +9,13 @@
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { ESTADOS, FASES, ACTIVOS, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo, exigirAprobar, anotarDecision, puedeAprobar } from '../lib/pmo.js';
+import { ESTADOS, FASES, ACTIVOS, ETAPAS, DISTRIBUCION, ESTADOS_FLUJO, estadoFlujo, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo, exigirAprobar, anotarDecision, puedeAprobar } from '../lib/pmo.js';
 
 const MOD = 'proyectos';
 const CODIGO = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
 
 async function validar(c, row, before = {}) {
+  if (row.distribucion && !DISTRIBUCION.includes(row.distribucion)) throw new HttpError(400, 'Distribución estratégica no válida');
   if ('codigo' in row) {
     row.codigo = String(row.codigo || '').trim().toUpperCase().replace(/\s+/g, '-');
     if (!CODIGO.test(row.codigo)) throw new HttpError(400, 'El código usa letras, números, guion o punto (máx. 30)');
@@ -73,6 +74,7 @@ export const ENTITIES = {
       fecha_inicio: 'date', fecha_fin: 'date', presupuesto: 'money', puntajes: 'doc',
       peso_tiempo: 'int', peso_costo: 'int', peso_metodo: 'int',
       cierre_fecha: 'date', cierre_resultado: 'long', cierre_cumplimiento: 'int', cierre_satisfaccion: 'int', cierre_aceptado_por: 'text',
+      etapa: ETAPAS, distribucion: 'text', enlace_doc: 'url',
     },
     async beforeCreate(c, row) { await validar(c, row); row.creado_por = c.session.user_id; },
     async afterCreate(c, id, row, body) {
@@ -103,8 +105,9 @@ export const ENTITIES = {
       else await historial(c, id, 'Actualizó la ficha del proyecto', 'bi-pencil');
     },
     async beforeDelete(c, before) {
-      const hijos = ['pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos'];
+      const hijos = ['pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos', 'pm_metodo', 'pm_solicitudes_oi', 'pm_ordenes_hist', 'pm_financiera', 'pm_oportunidad'];
       const keys = await all(c.env, 'SELECT archivo_key FROM pm_entregables WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id);
+      for (const m of await all(c.env, 'SELECT archivo_key FROM pm_metodo WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id)) keys.push(m);
       // Archivos de los documentos del proyecto que no usa otro documento
       for (const d of await all(c.env, 'SELECT id, bloques FROM pm_documentos WHERE business_id = ? AND proyecto_id = ?', c.businessId, before.id))
         for (const b of parse(d.bloques, [])) if (b.tipo === 'archivo' && b.key?.startsWith(`${c.businessId}/docs/`) && !(await one(c.env, 'SELECT 1 FROM pm_documentos WHERE business_id = ? AND (proyecto_id IS NULL OR proyecto_id <> ?) AND bloques LIKE ?', c.businessId, before.id, `%${b.key}%`))) keys.push({ archivo_key: b.key });
@@ -177,10 +180,16 @@ export async function ficha(c, id) {
     all(c.env, 'SELECT id, tipo, nombre FROM pm_portafolios WHERE business_id = ?', c.businessId),
     all(c.env, 'SELECT id, nombre FROM pm_objetivos WHERE business_id = ?', c.businessId),
   ]);
+  const [metodo, solicitudes, ordenes, ordenesHist, financiera, oportunidad, aprobaciones] = await Promise.all([
+    q('pm_metodo', 'linea, id'), q('pm_solicitudes_oi', 'id DESC'), q('pm_ordenes', 'id DESC'), q('pm_ordenes_hist', 'ts DESC'), q('pm_financiera', 'fecha DESC, id DESC'), q('pm_oportunidad', 'id DESC'),
+    all(c.env, 'SELECT tipo, titulo, decision, nota, autor, rol, ts FROM pm_aprobaciones WHERE business_id = ? AND proyecto_id = ? ORDER BY ts DESC LIMIT 40', c.businessId, id),
+  ]);
   const nom = (arr, x) => arr.find((r) => r.id === x)?.nombre || null;
   return {
     proyecto: { ...p, puntajes: parse(p.puntajes, {}), plataforma: nom(cat, p.plataforma_id), area: nom(cat, p.area_id), tipo_inversion: nom(cat, p.tipo_inversion_id),
-      portafolio: nom(port, p.portafolio_id), programa: nom(port, p.programa_id), objetivo: nom(objs, p.objetivo_id) },
+      portafolio: nom(port, p.portafolio_id), programa: nom(port, p.programa_id), objetivo: nom(objs, p.objetivo_id), estado_flujo: estadoFlujo(p) },
+    estados: Object.fromEntries(Object.entries(ESTADOS_FLUJO).map(([k, v]) => [k, v.label])), puede_aprobar: await puedeAprobar(c),
+    metodo, solicitudes, ordenes, ordenes_hist: ordenesHist, financiera, oportunidad, aprobaciones,
     editable: await puedeEditar(c, id), ind: ind.get(id), pms,
     tareas, costos, recursos, entregables, riesgos, cambios, auditorias, lecciones, beneficios,
     evaluaciones: evaluaciones.map((e) => ({ ...e, flujos: parse(e.flujos, []) })), historial: hist,
@@ -198,6 +207,49 @@ export function routes(r) {
     const ed = await editables(c);
     const rows = await all(c.env, "SELECT id, codigo, nombre, estado, fase, fecha_inicio, fecha_fin FROM pm_proyectos WHERE business_id = ? ORDER BY CASE WHEN estado IN ('cerrado','cancelado') THEN 1 ELSE 0 END, codigo", c.businessId);
     return json({ proyectos: rows.map((p) => ({ ...p, editable: !ed || ed.has(p.id) })), puede_crear: !c.readOnly, es_manager: esManager(c), puede_aprobar: await puedeAprobar(c) });
+  });
+  // Lista de proyectos como el original: fecha de creación, año, nombre, código, plataforma, PM y estado, con sus filtros
+  r.get('/api/proyectos/listado', `tenant:${MOD}`, async (c) => {
+    await asegurarCatalogo(c.env, c.businessId);
+    const [proys, pms, cat, ed, ind] = await Promise.all([
+      all(c.env, 'SELECT id, codigo, nombre, estado, etapa, fase, plataforma_id, tipo_inversion_id, distribucion, fecha_inicio, fecha_fin, presupuesto, created_at FROM pm_proyectos WHERE business_id = ? ORDER BY created_at DESC, id DESC', c.businessId),
+      pmsDe(c), all(c.env, "SELECT id, tipo, nombre FROM pm_catalogos WHERE business_id = ? AND tipo IN ('plataforma','tipo_inversion')", c.businessId), editables(c), indicadores(c.env, c.businessId),
+    ]);
+    const nom = new Map(cat.map((x) => [x.id, x.nombre]));
+    const rows = proys.map((p) => {
+      const creado = p.created_at ? new Date(p.created_at - 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : p.fecha_inicio;
+      const i = ind.get(p.id) || {};
+      return { id: p.id, codigo: p.codigo, nombre: p.nombre, creado, anio: Number(String(p.fecha_inicio || creado || '').slice(0, 4)) || null,
+        plataforma_id: p.plataforma_id, plataforma: nom.get(p.plataforma_id) || null, tipo_inversion: nom.get(p.tipo_inversion_id) || null, distribucion: p.distribucion,
+        pms: pms.get(p.id) || [], estado_flujo: estadoFlujo(p), estado: p.estado, editable: !ed || ed.has(p.id), presupuesto: p.presupuesto,
+        avance: i.avance_real ?? null, salud: i.salud ?? null, semaforo: i.semaforo ?? null };
+    });
+    const personas = new Map(); for (const r of rows) for (const x of r.pms) personas.set(x.id, x.nombre);
+    return json({ rows, estados: Object.fromEntries(Object.entries(ESTADOS_FLUJO).map(([k, v]) => [k, v.label])),
+      filtros: { pms: [...personas].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre)), plataformas: cat.filter((x) => x.tipo === 'plataforma').map((x) => ({ id: x.id, nombre: x.nombre })),
+        anios: [...new Set(rows.map((r) => r.anio).filter(Boolean))].sort((a, b) => b - a) },
+      puede_aprobar: await puedeAprobar(c) });
+  });
+  // Cambiar el estado como en el original (Borrador → Ideación → Factibilidad → Desarrollo → Escalamiento → Cierre · Pausa · Cancelado · Terminado)
+  r.put('/api/proyectos/:id/estado', `tenant:${MOD}`, async (c) => {
+    await exigirEditar(c, c.params.id);
+    const p = await one(c.env, 'SELECT * FROM pm_proyectos WHERE id = ? AND business_id = ?', Number(c.params.id), c.businessId);
+    const b = await readJson(c.req);
+    const dest = ESTADOS_FLUJO[b.estado];
+    if (!dest) throw new HttpError(400, 'Estado no válido');
+    const desde = estadoFlujo(p);
+    if (desde === b.estado) return json({ ok: true, estado: b.estado });
+    // Sacar un proyecto de borrador, terminarlo, cancelarlo o reabrirlo es de la dirección de la PMO
+    const decision = desde === 'borrador' || ['terminado', 'cancelado'].includes(b.estado) || ['terminado', 'cancelado'].includes(desde);
+    if (decision) await exigirAprobar(c, 'aprobar, terminar o cancelar proyectos');
+    const nota = String(b.nota || '').trim().slice(0, 1000) || null;
+    const fase = { ideacion: 'inicio', factibilidad: 'planificacion', desarrollo: 'ejecucion', escalamiento: 'control', cierre: 'cierre', terminado: 'cierre' }[b.estado];
+    await c.env.DB.prepare('UPDATE pm_proyectos SET estado = ?, etapa = COALESCE(?, etapa), fase = COALESCE(?, fase), updated_at = ? WHERE id = ? AND business_id = ?')
+      .bind(dest.estado, dest.etapa || null, fase || null, Date.now(), p.id, c.businessId).run();
+    await historial(c, p.id, `Cambió el estado de ${ESTADOS_FLUJO[desde].label} a ${dest.label}${nota ? ` — ${nota}` : ''}`, 'bi-signpost');
+    if (decision) await anotarDecision(c, { tipo: 'proyecto', ref_id: p.id, proyecto_id: p.id, titulo: `${p.codigo} · ${p.nombre}: ${ESTADOS_FLUJO[desde].label} → ${dest.label}`, decision: b.estado === 'cancelado' ? 'rechazado' : 'aprobado', nota });
+    await audit(c, `Cambió el estado de «${p.nombre}» a ${dest.label}`, { modulo: MOD });
+    return json({ ok: true, estado: b.estado });
   });
   r.get('/api/proyectos/personas', 'tenant', async (c) => json({ personas: await miembros(c) }));
   r.get('/api/proyectos/tablero', `tenant:${MOD}`, async (c) => json(await tablero(c)));

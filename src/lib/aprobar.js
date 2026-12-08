@@ -14,7 +14,16 @@ const fila = async (c, tabla, id, que) => {
 };
 const exigirNota = (decision, nota) => { if (decision === 'rechazado' && !nota) throw new HttpError(400, 'Explica por qué se rechaza'); };
 
-export const TIPOS_APROBACION = ['proyecto', 'orden', 'cambio', 'entregable', 'documento', 'cierre'];
+export const TIPOS_APROBACION = ['proyecto', 'orden', 'solicitud', 'cambio', 'entregable', 'documento', 'cierre'];
+const money = (n) => `$${Math.round(n || 0).toLocaleString('es-CO')}`;
+
+// Historial de cada orden interna (quién, cuándo, qué cambió y por qué), como en el original
+export async function histOrden(c, o, accion, comentario = null) {
+  await c.env.DB.prepare('INSERT INTO pm_ordenes_hist (business_id, proyecto_id, orden_id, ts, autor, accion, comentario) VALUES (?,?,?,?,?,?,?)')
+    .bind(c.businessId, o.proyecto_id, o.id, Date.now(), quien(c), accion, comentario).run();
+}
+export const ordenNombre = (o) => `Orden ${o.orden || o.numero}${o.tipo_orden ? ` (${o.tipo_orden})` : ''}`;
+export const ESTADO_OI = { borrador: 'Borrador', pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada', en_ejecucion: 'En ejecución', completada: 'Cerrada', anulada: 'Anulada' };
 
 export async function decidir(c, tipo, id, b = {}) {
   if (!TIPOS_APROBACION.includes(tipo)) throw new HttpError(400, 'Tipo de aprobación no válido');
@@ -65,13 +74,27 @@ export async function decidir(c, tipo, id, b = {}) {
     titulo = `${p.codigo} · ${p.nombre}`; proyecto = p.id;
     await historial(c, p.id, decision === 'aprobado' ? 'Cierre aprobado: proyecto cerrado' : `Acta de cierre devuelta: ${nota}`, 'bi-flag-fill');
   } else if (tipo === 'orden') {
-    await exigirAprobar(c, 'órdenes de ejecución');
+    await exigirAprobar(c, 'órdenes internas');
     const o = await fila(c, 'pm_ordenes', id, 'Orden');
     if (o.estado !== 'pendiente') throw new HttpError(400, 'Solo se decide una orden pendiente de aprobación');
     await c.env.DB.prepare('UPDATE pm_ordenes SET estado = ?, decision_por = ?, decision_en = ?, decision_nota = ?, updated_at = ? WHERE id = ? AND business_id = ?')
       .bind(decision === 'aprobado' ? 'aprobada' : 'rechazada', quien(c), hoy, nota, ahora, o.id, c.businessId).run();
-    titulo = `${o.numero} · ${o.titulo}`; proyecto = o.proyecto_id;
-    await historial(c, o.proyecto_id, `Orden de ejecución ${o.numero}: ${decision === 'aprobado' ? 'aprobada' : 'rechazada'}${nota ? ` — ${nota}` : ''}`, 'bi-clipboard2-check');
+    titulo = `${ordenNombre(o)} · ${o.titulo}`; proyecto = o.proyecto_id;
+    await histOrden(c, o, `Cambia de Pendiente a ${decision === 'aprobado' ? 'Aprobada' : 'Rechazada'}`, nota);
+    await historial(c, o.proyecto_id, `${ordenNombre(o)}: ${decision === 'aprobado' ? 'aprobada' : 'rechazada'}${nota ? ` — ${nota}` : ''}`, 'bi-clipboard2-check');
+  } else if (tipo === 'solicitud') {
+    await exigirAprobar(c, 'solicitudes de orden interna');
+    const k = await fila(c, 'pm_solicitudes_oi', id, 'Solicitud');
+    if (k.estado !== 'pendiente') throw new HttpError(400, 'Esta solicitud ya fue decidida');
+    const total = (k.capex || 0) + (k.gcapex || 0) + (k.opex || 0);
+    const stmts = [c.env.DB.prepare('UPDATE pm_solicitudes_oi SET estado = ?, decision_por = ?, decision_en = ?, decision_nota = ?, updated_at = ? WHERE id = ? AND business_id = ?')
+      .bind(decision === 'aprobado' ? 'aprobada' : 'rechazada', quien(c), hoy, nota, ahora, k.id, c.businessId)];
+    // Aprobada: el nuevo CAPEX, GCAPEX u OPEX se suma al presupuesto del proyecto
+    if (decision === 'aprobado') stmts.push(c.env.DB.prepare('UPDATE pm_proyectos SET presupuesto = presupuesto + ?, updated_at = ? WHERE id = ? AND business_id = ?').bind(total, ahora, k.proyecto_id, c.businessId));
+    await c.env.DB.batch(stmts);
+    titulo = `Solicitud de orden interna ${money(total)}`; proyecto = k.proyecto_id;
+    extra = [k.capex ? `CAPEX ${money(k.capex)}` : '', k.gcapex ? `GCAPEX ${money(k.gcapex)}` : '', k.opex ? `OPEX ${money(k.opex)}` : ''].filter(Boolean).join(' · ');
+    await historial(c, k.proyecto_id, decision === 'aprobado' ? `Solicitud de orden interna aprobada (${extra}): se sumó al presupuesto` : `Solicitud de orden interna rechazada: ${nota}`, 'bi-cash-coin');
   } else if (tipo === 'documento') {
     await exigirAprobar(c, 'documentos');
     const d = await fila(c, 'pm_documentos', id, 'Documento');
@@ -89,18 +112,20 @@ export async function decidir(c, tipo, id, b = {}) {
 // Bandeja de la central: todo lo que espera una decisión, con su contexto
 export async function pendientes(c) {
   const B = c.businessId;
-  const [proys, ordenes, cambios, entregables, documentos, cierres] = await Promise.all([
+  const [proys, ordenes, cambios, entregables, documentos, cierres, solicitudes] = await Promise.all([
     all(c.env, "SELECT id, codigo, nombre, presupuesto, fecha_inicio, fecha_fin, sponsor, prioridad, updated_at FROM pm_proyectos WHERE business_id = ? AND estado = 'propuesta'", B),
     all(c.env, "SELECT o.*, p.codigo FROM pm_ordenes o JOIN pm_proyectos p ON p.id = o.proyecto_id AND p.business_id = o.business_id WHERE o.business_id = ? AND o.estado = 'pendiente'", B),
     all(c.env, "SELECT k.*, p.codigo FROM pm_cambios k JOIN pm_proyectos p ON p.id = k.proyecto_id AND p.business_id = k.business_id WHERE k.business_id = ? AND k.estado IN ('solicitado','en_analisis')", B),
     all(c.env, "SELECT e.*, p.codigo FROM pm_entregables e JOIN pm_proyectos p ON p.id = e.proyecto_id AND p.business_id = e.business_id WHERE e.business_id = ? AND e.estado = 'en_revision'", B),
     all(c.env, "SELECT d.id, d.titulo, d.carpeta, d.proyecto_id, d.autor, d.updated_at, p.codigo FROM pm_documentos d LEFT JOIN pm_proyectos p ON p.id = d.proyecto_id AND p.business_id = d.business_id WHERE d.business_id = ? AND d.estado = 'en_revision'", B),
     all(c.env, "SELECT id, codigo, nombre, cierre_fecha, cierre_resultado, cierre_cumplimiento, updated_at FROM pm_proyectos WHERE business_id = ? AND cierre_resultado IS NOT NULL AND estado NOT IN ('cerrado','cancelado')", B),
+    all(c.env, "SELECT k.*, p.codigo FROM pm_solicitudes_oi k JOIN pm_proyectos p ON p.id = k.proyecto_id AND p.business_id = k.business_id WHERE k.business_id = ? AND k.estado = 'pendiente'", B),
   ]);
   const t = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : null);
   const items = [
     ...proys.map((p) => ({ tipo: 'proyecto', id: p.id, proyecto_id: p.id, codigo: p.codigo, titulo: p.nombre, detalle: `Propuesta${p.sponsor ? ` · sponsor ${p.sponsor}` : ''}${p.prioridad != null ? ` · ${p.prioridad} pts` : ''}`, monto: p.presupuesto, fecha: t(p.updated_at) })),
-    ...ordenes.map((o) => ({ tipo: 'orden', id: o.id, proyecto_id: o.proyecto_id, codigo: o.codigo, titulo: `${o.numero} · ${o.titulo}`, detalle: `${o.responsable ? `Responsable ${o.responsable} · ` : ''}${o.fecha_inicio || ''}${o.fecha_fin ? ` → ${o.fecha_fin}` : ''} · prioridad ${o.prioridad}`, monto: o.presupuesto, fecha: o.solicitado_en, por: o.solicitado_por, prioridad: o.prioridad })),
+    ...ordenes.map((o) => ({ tipo: 'orden', id: o.id, proyecto_id: o.proyecto_id, codigo: o.codigo, titulo: `${ordenNombre(o)} · ${o.titulo}`, detalle: `${o.responsable ? `Responsable ${o.responsable} · ` : ''}${o.fecha_inicio || ''}${o.fecha_fin ? ` → ${o.fecha_fin}` : ''} · prioridad ${o.prioridad}`, monto: o.presupuesto, fecha: o.solicitado_en, por: o.solicitado_por, prioridad: o.prioridad })),
+    ...solicitudes.map((k) => ({ tipo: 'solicitud', id: k.id, proyecto_id: k.proyecto_id, codigo: k.codigo, titulo: 'Solicitud de orden interna', detalle: [k.capex ? `CAPEX ${money(k.capex)}` : '', k.gcapex ? `GCAPEX ${money(k.gcapex)}` : '', k.opex ? `OPEX ${money(k.opex)}` : '', k.autor ? `por ${k.autor}` : '', k.comentario || ''].filter(Boolean).join(' · '), monto: (k.capex || 0) + (k.gcapex || 0) + (k.opex || 0), fecha: k.fecha })),
     ...cambios.map((k) => ({ tipo: 'cambio', id: k.id, proyecto_id: k.proyecto_id, codigo: k.codigo, titulo: k.titulo, detalle: [k.impacto_dias ? `${k.impacto_dias > 0 ? '+' : ''}${k.impacto_dias} días` : '', k.motivo || k.descripcion || ''].filter(Boolean).join(' · ').slice(0, 200), monto: k.impacto_costo, fecha: k.fecha, por: k.solicitado_por, impacto_dias: k.impacto_dias, impacto_costo: k.impacto_costo })),
     ...entregables.map((e) => ({ tipo: 'entregable', id: e.id, proyecto_id: e.proyecto_id, codigo: e.codigo, titulo: e.nombre, detalle: `${e.fase}${e.responsable ? ` · ${e.responsable}` : ''}${e.criterios ? ` · criterios: ${e.criterios.slice(0, 120)}` : ''}`, fecha: e.fecha_compromiso, archivo: e.archivo_key ? `/api/ejecucion/entregables/${e.id}/archivo` : null })),
     ...documentos.map((d) => ({ tipo: 'documento', id: d.id, proyecto_id: d.proyecto_id, codigo: d.codigo, titulo: d.titulo, detalle: `${d.carpeta}${d.autor ? ` · ${d.autor}` : ''}`, fecha: t(d.updated_at) })),

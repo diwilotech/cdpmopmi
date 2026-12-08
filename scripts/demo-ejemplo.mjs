@@ -159,9 +159,9 @@ export async function demoEjemplo(api, hoy) {
     await L('POST', '/api/control/cambios', { proyecto_id: pid, titulo: 'Agregar módulo de cotizaciones', solicitado_por: 'Jefes de zona', impacto_dias: 15, impacto_costo: 32000000, motivo: 'Los vendedores cotizan en Excel por fuera del CRM' });
     await L('POST', '/api/control/auditorias', { proyecto_id: pid, fecha: d(-12), tipo: 'proceso', auditor: 'Analista PMO', estado: 'con_hallazgos', calificacion: 84, hallazgos: 'Dos actas de comité sin cargar en Documentación', acciones: 'Cargar las actas y enviarlas a revisión' });
 
-    // Órdenes de ejecución en distintos estados (para ver el flujo completo y la Central de aprobaciones)
+    // Órdenes internas en distintos estados (para ver el flujo completo y la Central de aprobaciones)
     const orden = async (body, pasos) => {
-      const o = await L('POST', '/api/oficina/ordenes', { proyecto_id: pid, ...body });
+      const o = await L('POST', '/api/oficina/ordenes', { proyecto_id: pid, centro_costo: '47992769 - Proyectos TI', tipo_orden: 'Gasto', inversion: 'opex', ...body });
       for (const [m, ruta, b] of pasos) await L(m, ruta.replace(':id', o.id), b && b.id === ':id' ? { ...b, id: o.id } : b);
       return o.id;
     };

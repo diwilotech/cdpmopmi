@@ -1,11 +1,12 @@
-// Oficina PMO: central de aprobaciones, órdenes de ejecución, roles PMO de las personas y tipo de PMO.
+// Oficina PMO: central de aprobaciones, órdenes internas (aprueban el gasto del dinero), roles PMO de las personas y tipo de PMO.
 //   GET  /api/oficina/pendientes                  todo lo que espera decisión (proyectos, órdenes, cambios, entregables, documentos, cierres)
 //   POST /api/oficina/decidir                     { tipo, id, decision: aprobado|rechazado|implementado, nota, aplicar }   (aprobadores)
 //   POST /api/oficina/decidir-varios              { items: [{tipo,id}], decision, nota }   aprobación en bloque
 //   GET  /api/oficina/historial?tipo=             bitácora de decisiones
-//   CRUD /api/oficina/ordenes                     órdenes de ejecución (las crean y editan los PM del proyecto mientras están en borrador)
+//   CRUD /api/oficina/ordenes                     órdenes internas (las crean y editan los PM del proyecto mientras están en borrador)
+//   GET  /api/oficina/ordenes/:id/historial       quién la creó, la envió, la aprobó o la cerró
 //   POST /api/oficina/ordenes/:id/solicitar       borrador → pendiente (o aprobada sola si no supera el umbral)
-//   POST /api/oficina/ordenes/:id/avanzar         { estado: en_ejecucion|completada|anulada, nota }
+//   POST /api/oficina/ordenes/:id/avanzar         { estado: en_ejecucion|completada (cerrada)|anulada, nota }
 //   GET  /api/oficina/personas                    equipo con su rol PMO, cargo y certificaciones
 //   PUT  /api/oficina/personas/:user_id           { rol, cargo, area, certificaciones }   (propietario o admin)
 //   GET  /api/oficina/config · PUT /api/oficina/config   tipo y alcance de la PMO, misión, umbral de las órdenes
@@ -13,7 +14,7 @@ import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
 import { hija, historial, exigirEditar, esManager, puedeAprobar, rolPmo, anotarDecision, ROLES_PMO, APROBADORES } from '../lib/pmo.js';
-import { decidir, pendientes, TIPOS_APROBACION } from '../lib/aprobar.js';
+import { decidir, pendientes, TIPOS_APROBACION, histOrden, ordenNombre, ESTADO_OI } from '../lib/aprobar.js';
 
 const MOD = 'oficina';
 export const TIPOS_PMO = { apoyo: 'De apoyo (supportive)', control: 'De control (controlling)', directiva: 'Directiva (directive)' };
@@ -36,17 +37,21 @@ const validarOrden = (c, row) => {
 };
 
 export const ENTITIES = {
-  ordenes: hija({ table: 'pm_ordenes', label: 'la orden de ejecución', title: 'titulo', icono: 'bi-clipboard2-check', search: ['numero', 'titulo', 'responsable', 'alcance'],
+  ordenes: hija({ table: 'pm_ordenes', label: 'la orden interna', title: 'titulo', icono: 'bi-clipboard2-check', search: ['numero', 'orden', 'titulo', 'centro_costo', 'responsable', 'alcance'],
     order: "CASE estado WHEN 'pendiente' THEN 0 WHEN 'aprobada' THEN 1 WHEN 'en_ejecucion' THEN 2 WHEN 'borrador' THEN 3 ELSE 4 END, id DESC",
-    fields: { proyecto_id: 'int!', titulo: 'text!', alcance: 'long', entregables: 'long', responsable: 'text', fecha_inicio: 'date', fecha_fin: 'date', presupuesto: 'money',
+    fields: { proyecto_id: 'int!', titulo: 'text', orden: 'text', tipo_orden: ['Gasto', 'Activo'], inversion: ['capex', 'gcapex', 'opex'], centro_costo: 'text', activo_fijo: 'text', tipo_activo: 'text', activo_productivo: 'bool', alcance: 'long', entregables: 'long', responsable: 'text', fecha_inicio: 'date', fecha_fin: 'date', presupuesto: 'money',
       prioridad: ['baja', 'media', 'alta', 'urgente'], numero: 'text', estado: ESTADOS_ORDEN },
-    async beforeCreate(c, row, body) { validarOrden(c, row); if (!body.prioridad) row.prioridad = 'media'; row.numero = await siguienteNumero(c); row.estado = 'borrador'; },
+    async beforeCreate(c, row, body) {
+      validarOrden(c, row); if (!body.prioridad) row.prioridad = 'media'; row.numero = await siguienteNumero(c); row.estado = 'borrador';
+      row.titulo ||= [row.tipo_orden === 'Activo' ? 'Activo' : 'Gasto', row.inversion?.toUpperCase(), row.centro_costo].filter(Boolean).join(' · ');
+    },
+    async afterCreate(c, id, row) { await histOrden(c, { ...row, id }, 'Creó la orden en Borrador'); },
     // Mientras está en borrador se edita libremente; el estado solo cambia con solicitar, decidir y avanzar (queda quién y cuándo)
     beforeUpdate(c, row, before) {
       if ('estado' in row && row.estado !== before.estado) throw new HttpError(400, 'Usa «Solicitar aprobación», la Central de aprobaciones o «Avanzar» para cambiar el estado');
       if ('numero' in row && row.numero !== before.numero) throw new HttpError(400, 'El número de la orden no se cambia');
-      if (!['borrador', 'rechazada'].includes(before.estado) && Object.keys(row).some((k) => ['alcance', 'presupuesto', 'fecha_inicio', 'fecha_fin', 'titulo', 'entregables', 'proyecto_id'].includes(k) && row[k] !== before[k]))
-        throw new HttpError(400, 'La orden ya se envió a aprobación: su alcance, fechas y presupuesto no se cambian. Anúlala y crea otra.');
+      if (!['borrador', 'rechazada'].includes(before.estado) && Object.keys(row).some((k) => ['alcance', 'presupuesto', 'fecha_inicio', 'fecha_fin', 'titulo', 'entregables', 'proyecto_id', 'orden', 'tipo_orden', 'inversion', 'centro_costo', 'activo_fijo', 'tipo_activo'].includes(k) && row[k] !== before[k]))
+        throw new HttpError(400, 'La orden ya se envió a aprobación: sus datos y su presupuesto no se cambian. Anúlala y crea otra.');
       validarOrden(c, { ...before, ...row });
     },
     beforeDelete(c, before) { if (!['borrador', 'rechazada', 'anulada'].includes(before.estado)) throw new HttpError(400, 'Solo se borra una orden en borrador, rechazada o anulada'); } }),
@@ -82,7 +87,7 @@ export function routes(r) {
     return json({ rows: filas });
   });
 
-  // ---------- órdenes de ejecución ----------
+  // ---------- órdenes internas ----------
   const orden = async (c) => {
     const o = await one(c.env, 'SELECT * FROM pm_ordenes WHERE id = ? AND business_id = ?', Number(c.params.id) || 0, c.businessId);
     if (!o) throw new HttpError(404, 'Orden no encontrada');
@@ -92,14 +97,15 @@ export function routes(r) {
     const o = await orden(c);
     await exigirEditar(c, o.proyecto_id);
     if (!['borrador', 'rechazada'].includes(o.estado)) throw new HttpError(400, 'Esta orden ya se envió a aprobación');
-    if (!o.alcance || !o.responsable || !o.fecha_inicio) throw new HttpError(400, 'Antes de solicitar la aprobación completa el alcance, el responsable y la fecha de inicio');
+    if (!(o.presupuesto > 0) || !o.centro_costo) throw new HttpError(400, 'Antes de enviarla a aprobación completa el centro de costo y el presupuesto');
     const cfg = await config(c.env, c.businessId);
     // Por debajo del umbral de la PMO la orden queda aprobada sola (si hay umbral)
     const auto = cfg.umbral_orden != null && (o.presupuesto || 0) <= cfg.umbral_orden;
     await c.env.DB.prepare('UPDATE pm_ordenes SET estado = ?, solicitado_por = ?, solicitado_en = ?, decision_por = ?, decision_en = ?, decision_nota = ?, updated_at = ? WHERE id = ? AND business_id = ?')
       .bind(auto ? 'aprobada' : 'pendiente', quien(c), today(), auto ? 'Regla de la PMO' : null, auto ? today() : null, auto ? `Aprobada sola: no supera el umbral de ${cfg.umbral_orden}` : null, Date.now(), o.id, c.businessId).run();
-    await historial(c, o.proyecto_id, auto ? `Orden ${o.numero} aprobada por regla (bajo el umbral)` : `Solicitó aprobación de la orden ${o.numero}`, 'bi-send');
-    if (auto) await anotarDecision(c, { tipo: 'orden', ref_id: o.id, proyecto_id: o.proyecto_id, titulo: `${o.numero} · ${o.titulo}`, decision: 'aprobado', nota: 'Bajo el umbral de la PMO' });
+    await histOrden(c, o, `Cambia de ${ESTADO_OI[o.estado]} a ${auto ? 'Aprobada' : 'Pendiente'}`, auto ? `Aprobada sola: no supera el umbral de la PMO` : 'Se inicia proceso de aprobación');
+    await historial(c, o.proyecto_id, auto ? `${ordenNombre(o)} aprobada por regla (bajo el umbral)` : `Envió a aprobación la ${ordenNombre(o)}`, 'bi-send');
+    if (auto) await anotarDecision(c, { tipo: 'orden', ref_id: o.id, proyecto_id: o.proyecto_id, titulo: `${ordenNombre(o)} · ${o.titulo}`, decision: 'aprobado', nota: 'Bajo el umbral de la PMO' });
     return json({ ok: true, estado: auto ? 'aprobada' : 'pendiente' });
   });
   r.post('/api/oficina/ordenes/:id/avanzar', `tenant:${MOD}`, async (c) => {
@@ -108,12 +114,18 @@ export function routes(r) {
     const b = await readJson(c.req);
     const paso = { en_ejecucion: ['aprobada'], completada: ['en_ejecucion', 'aprobada'], anulada: ['borrador', 'pendiente', 'aprobada', 'rechazada', 'en_ejecucion'] }[b.estado];
     if (!paso) throw new HttpError(400, 'Estado no válido');
-    if (!paso.includes(o.estado)) throw new HttpError(400, b.estado === 'en_ejecucion' ? 'Solo se ejecuta una orden aprobada' : `Una orden ${o.estado.replace('_', ' ')} no puede pasar a ${b.estado.replace('_', ' ')}`);
+    if (!paso.includes(o.estado)) throw new HttpError(400, b.estado === 'en_ejecucion' ? 'Solo se ejecuta una orden aprobada' : `Una orden ${ESTADO_OI[o.estado].toLowerCase()} no puede pasar a ${ESTADO_OI[b.estado].toLowerCase()}`);
     const nota = String(b.nota || '').trim().slice(0, 2000) || null;
     if (b.estado === 'anulada' && !nota) throw new HttpError(400, 'Explica por qué se anula');
     await c.env.DB.prepare('UPDATE pm_ordenes SET estado = ?, cierre_nota = COALESCE(?, cierre_nota), updated_at = ? WHERE id = ? AND business_id = ?').bind(b.estado, nota, Date.now(), o.id, c.businessId).run();
-    await historial(c, o.proyecto_id, `Orden ${o.numero}: ${b.estado.replace('_', ' ')}${nota ? ` — ${nota}` : ''}`, 'bi-clipboard2-check');
+    await histOrden(c, o, `Cambia de ${ESTADO_OI[o.estado]} a ${ESTADO_OI[b.estado]}`, nota);
+    await historial(c, o.proyecto_id, `${ordenNombre(o)}: ${ESTADO_OI[b.estado].toLowerCase()}${nota ? ` — ${nota}` : ''}`, 'bi-clipboard2-check');
     return json({ ok: true });
+  });
+
+  r.get('/api/oficina/ordenes/:id/historial', `tenant:${MOD}`, async (c) => {
+    const o = await orden(c);
+    return json({ rows: await all(c.env, 'SELECT ts, autor, accion, comentario FROM pm_ordenes_hist WHERE business_id = ? AND orden_id = ? ORDER BY ts DESC', c.businessId, o.id) });
   });
 
   // ---------- personas y roles PMO ----------

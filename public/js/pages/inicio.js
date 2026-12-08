@@ -18,7 +18,7 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
       .pm-bl a:hover{transform:translateY(-2px);border-color:var(--dw-p)}
       .pm-bl i{font-size:1.3rem;color:var(--dw-p)}.pm-bl b{display:block}.pm-bl small{color:var(--bs-secondary-color)}</style>
       <div class="pm-bl">${BLOQUES.filter(([id]) => activos.has(id)).map(([id, t, s, ic]) => `<a href="/staff/${id}.html"><i class="bi ${ic}"></i><span><b>${t}</b><small>${s}</small></span></a>`).join('')}</div>
-      <div class="pm-bl2">${activos.has('oficina') ? '<a href="/staff/oficina.html"><i class="bi bi-building-check"></i><span><b>Oficina PMO · Central de aprobaciones</b><small class="d-block text-body-secondary">Órdenes de ejecución, aprobaciones, roles y tipo de PMO</small></span><span class="n" data-pend></span></a>' : ''}
+      <div class="pm-bl2">${activos.has('oficina') ? '<a href="/staff/oficina.html"><i class="bi bi-building-check"></i><span><b>Oficina PMO · Central de aprobaciones</b><small class="d-block text-body-secondary">Órdenes internas, aprobaciones, roles y tipo de PMO</small></span><span class="n" data-pend></span></a>' : ''}
         ${activos.has('documentos') ? '<a href="/staff/documentos.html"><i class="bi bi-journal-richtext"></i><span><b>Documentación</b><small class="d-block text-body-secondary">Oficina PMO, plantillas PMI y documentos de cada proyecto</small></span></a>' : ''}</div>
       <div data-cuerpo></div>`;
     const cuerpo = host.querySelector('[data-cuerpo]');

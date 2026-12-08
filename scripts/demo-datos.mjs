@@ -83,6 +83,6 @@ export async function demoCierre(api, ids, hoy) {
   await api('/api/cierre/lecciones', 'POST', { proyecto_id: p6.id, situacion: 'La migración por grupos evitó caídas', tipo: 'acierto', categoria: 'Planificación', recomendacion: 'Migrar por oleadas pequeñas' });
   await api('/api/cierre/lecciones', 'POST', { proyecto_id: p6.id, situacion: 'Los usuarios no sabían configurar el celular', tipo: 'mejora', categoria: 'Gestión del cambio', recomendacion: 'Guía visual y mesa de ayuda la primera semana' });
   await api(`/api/cierre/cerrar/${p6.id}`, 'POST', { cierre_resultado: 'Se migraron 320 buzones sin pérdida de información.', cierre_cumplimiento: 95, cierre_satisfaccion: 88, cierre_aceptado_por: 'Gerencia general' });
-  const o = await api('/api/oficina/ordenes', 'POST', { proyecto_id: p1.id, titulo: 'Contratar capacitación en el ERP', alcance: '4 talleres para el área contable', responsable: 'Talento humano', fecha_inicio: dia(5), presupuesto: 18000000, prioridad: 'alta' });
+  const o = await api('/api/oficina/ordenes', 'POST', { proyecto_id: p1.id, centro_costo: '47992769 - Proyectos', tipo_orden: 'Gasto', inversion: 'opex', titulo: 'Contratar capacitación en el ERP', alcance: '4 talleres para el área contable', responsable: 'Talento humano', fecha_inicio: dia(5), presupuesto: 18000000, prioridad: 'alta' });
   await api(`/api/oficina/ordenes/${o.id}/solicitar`, 'POST');
 }

@@ -13,7 +13,7 @@ export default async function ({ check, newBusiness, newMember }) {
   const o = await PMx.app('/api/oficina/ordenes', { method: 'POST', body: { proyecto_id: p, titulo: 'Instalar servidores', presupuesto: 200000 } });
   check('Órdenes: el PM crea una orden en borrador con número OE-0001', o.status === 201 && (await A.app('/api/oficina/ordenes')).data.rows[0].numero === 'OE-0001');
   check('Órdenes: no se envía incompleta', (await PMx.app(`/api/oficina/ordenes/${o.data.id}/solicitar`, { method: 'POST' })).status === 400);
-  await PMx.app(`/api/oficina/ordenes/${o.data.id}`, { method: 'PATCH', body: { alcance: 'Rack y cableado', responsable: 'Carlos', fecha_inicio: hoy } });
+  await PMx.app(`/api/oficina/ordenes/${o.data.id}`, { method: 'PATCH', body: { alcance: 'Rack y cableado', responsable: 'Carlos', fecha_inicio: hoy, centro_costo: '4799 - Proyectos', tipo_orden: 'Activo', inversion: 'capex', orden: '618876' } });
   check('Órdenes: el PM la envía a aprobación', (await PMx.app(`/api/oficina/ordenes/${o.data.id}/solicitar`, { method: 'POST' })).data.estado === 'pendiente');
   check('Órdenes: enviada, su presupuesto ya no cambia', (await PMx.app(`/api/oficina/ordenes/${o.data.id}`, { method: 'PATCH', body: { presupuesto: 900000 } })).status === 400);
   check('Aislamiento: B no ve las órdenes ni la central de A', (await B.app('/api/oficina/ordenes')).data.rows.length === 0 && (await B.app('/api/oficina/pendientes')).data.items.length === 0);
@@ -33,7 +33,7 @@ export default async function ({ check, newBusiness, newMember }) {
   check('Aislamiento: B no puede decidir algo de A', (await B.app('/api/oficina/decidir', { method: 'POST', body: { tipo: 'orden', id: o.data.id, decision: 'aprobado' } })).status === 404);
   // Umbral: por debajo se aprueba sola
   await A.app('/api/oficina/config', { method: 'PUT', body: { tipo: 'control', alcance: 'empresarial', umbral_orden: 100000 } });
-  const o2 = (await PMx.app('/api/oficina/ordenes', { method: 'POST', body: { proyecto_id: p, titulo: 'Compra menor', alcance: 'Cables', responsable: 'Ana', fecha_inicio: hoy, presupuesto: 50000 } })).data.id;
+  const o2 = (await PMx.app('/api/oficina/ordenes', { method: 'POST', body: { proyecto_id: p, titulo: 'Compra menor', alcance: 'Cables', responsable: 'Ana', fecha_inicio: hoy, presupuesto: 50000, centro_costo: '4799', tipo_orden: 'Gasto', inversion: 'opex' } })).data.id;
   check('Órdenes: bajo el umbral de la PMO se aprueba sola', (await PMx.app(`/api/oficina/ordenes/${o2}/solicitar`, { method: 'POST' })).data.estado === 'aprobada');
   // Cambio decidido desde la central por el sponsor (antes solo propietario/admin)
   const k = (await PMx.app('/api/control/cambios', { method: 'POST', body: { proyecto_id: p, titulo: 'Más alcance', impacto_costo: 1000 } })).data.id;

@@ -1,4 +1,4 @@
-// Oficina PMO: Central de aprobaciones (todo lo que espera una decisión, en un solo lugar), órdenes de ejecución,
+// Oficina PMO: Central de aprobaciones (todo lo que espera una decisión, en un solo lugar), órdenes internas,
 // personas con su rol PMO, tipo de PMO y bitácora de decisiones.
 DW.ready.then(async (me) => {
   if (!me.pageAllowed) return;
@@ -7,14 +7,14 @@ DW.ready.then(async (me) => {
   const view = document.querySelector('[data-view]'), seg = document.querySelector('[data-seg]'), acc = document.querySelector('[data-acciones]');
   const V = await PM.viz();
   const RO = me.business.readOnly;
-  const TIPOS = { proyecto: ['Proyectos', 'bi-kanban', 'Proyecto en propuesta'], orden: ['Órdenes de ejecución', 'bi-clipboard2-check', 'Orden de ejecución'], cambio: ['Cambios', 'bi-arrow-left-right', 'Solicitud de cambio'],
+  const TIPOS = { proyecto: ['Proyectos', 'bi-kanban', 'Proyecto en propuesta'], orden: ['Órdenes internas', 'bi-clipboard2-check', 'Orden interna'], solicitud: ['Solicitudes de OI', 'bi-cash-coin', 'Solicitud de orden interna'], cambio: ['Cambios', 'bi-arrow-left-right', 'Solicitud de cambio'],
     entregable: ['Entregables', 'bi-file-earmark-check', 'Entregable en revisión'], documento: ['Documentos', 'bi-journal-text', 'Documento en revisión'], cierre: ['Cierres', 'bi-flag', 'Acta de cierre'] };
   const DESC_PMO = { apoyo: 'Da plantillas, buenas prácticas, capacitación y lecciones aprendidas. Los proyectos deciden si las usan. Control bajo.',
     control: 'Apoya y además exige cumplimiento: metodología, informes, revisiones de fase y auditorías. Control medio (el más común).',
     directiva: 'Dirige los proyectos: los PM dependen de la PMO y le reportan. Control alto, típico de sectores regulados.' };
   let modo = new URLSearchParams(location.hash.slice(1)).get('v') || 'aprobaciones', filtro = '';
 
-  C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['ordenes', 'Órdenes de ejecución'], ['personas', 'Personas y roles'], ['tipo', 'Tipo de PMO'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
+  C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['ordenes', 'Órdenes internas'], ['personas', 'Personas y roles'], ['tipo', 'Tipo de PMO'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
 
   async function pintar() {
     acc.innerHTML = '';
@@ -91,17 +91,17 @@ DW.ready.then(async (me) => {
     };
   }
 
-  // ---------- órdenes de ejecución ----------
+  // ---------- órdenes internas ----------
   async function ordenes() {
     const { rows } = await api('/api/oficina/ordenes?limit=1000');
     const n = (e) => rows.filter((r) => r.estado === e).length;
-    view.innerHTML = '<div data-k></div><div class="dv-g"><div class="dv-p"><h3>Órdenes por estado</h3><div class="sub">Del borrador a completada</div><div data-e></div></div><div class="dv-p"><h3>Presupuesto autorizado</h3><div class="sub">Órdenes aprobadas, en ejecución y completadas, por proyecto</div><div data-p></div></div></div><div data-t></div>';
+    view.innerHTML = '<div data-k></div><div class="dv-g"><div class="dv-p"><h3>Órdenes por estado</h3><div class="sub">Del borrador a cerrada</div><div data-e></div></div><div class="dv-p"><h3>Presupuesto autorizado</h3><div class="sub">Órdenes aprobadas, en ejecución y completadas, por proyecto</div><div data-p></div></div></div><div data-t></div>';
     const autorizadas = rows.filter((r) => ['aprobada', 'en_ejecucion', 'completada'].includes(r.estado));
     V.kpis(view.querySelector('[data-k]'), [
       { titulo: 'Pendientes de aprobación', valor: String(n('pendiente')), detalle: PM.money(rows.filter((r) => r.estado === 'pendiente').reduce((s, r) => s + r.presupuesto, 0)), icono: 'bi-hourglass-split', tono: n('pendiente') ? 'aviso' : 'ok' },
       { titulo: 'En ejecución', valor: String(n('en_ejecucion')), detalle: `${n('aprobada')} aprobadas por iniciar`, icono: 'bi-play-circle' },
       { titulo: 'Presupuesto autorizado', valor: PM.money(autorizadas.reduce((s, r) => s + r.presupuesto, 0)), detalle: `${autorizadas.length} órdenes`, icono: 'bi-cash-stack' },
-      { titulo: 'Completadas', valor: String(n('completada')), detalle: `${n('rechazada')} rechazadas · ${n('anulada')} anuladas`, icono: 'bi-check2-circle', tono: 'ok' }]);
+      { titulo: 'Cerradas', valor: String(n('completada')), detalle: `${n('rechazada')} rechazadas · ${n('anulada')} anuladas`, icono: 'bi-check2-circle', tono: 'ok' }]);
     const est = Object.entries(PM.T_ORDEN).map(([k, [l]]) => ({ nombre: l, valor: n(k) })).filter((x) => x.valor);
     if (est.length) V.barras(view.querySelector('[data-e]'), est, { fmt: String }); else view.querySelector('[data-e]').innerHTML = '<p class="small text-body-secondary">Sin órdenes todavía.</p>';
     const L = await PM.lista(), porP = {};

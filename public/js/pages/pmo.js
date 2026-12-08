@@ -16,7 +16,7 @@
   const T_CAMBIO = { solicitado: ['Solicitado', 'secondary'], en_analisis: ['En análisis', 'warning'], aprobado: ['Aprobado', 'success'], rechazado: ['Rechazado', 'danger'], implementado: ['Implementado', 'info'] };
   const T_AUD = { planeada: ['Planeada', 'secondary'], en_curso: ['En curso', 'primary'], con_hallazgos: ['Con hallazgos', 'warning'], cerrada: ['Cerrada', 'success'] };
   const T_BEN = { esperado: ['Esperado', 'secondary'], en_medicion: ['En medición', 'primary'], logrado: ['Logrado', 'success'], parcial: ['Parcial', 'warning'], no_logrado: ['No logrado', 'danger'] };
-  const T_ORDEN = { borrador: ['Borrador', 'secondary'], pendiente: ['Pendiente de aprobación', 'warning'], aprobada: ['Aprobada', 'info'], rechazada: ['Rechazada', 'danger'], en_ejecucion: ['En ejecución', 'primary'], completada: ['Completada', 'success'], anulada: ['Anulada', 'light'] };
+  const T_ORDEN = { borrador: ['Borrador', 'secondary'], pendiente: ['Pendiente de aprobación', 'warning'], aprobada: ['Aprobada', 'info'], rechazada: ['Rechazada', 'danger'], en_ejecucion: ['En ejecución', 'primary'], completada: ['Cerrada', 'success'], anulada: ['Anulada', 'light'] };
   const PRIORIDAD = { baja: ['Baja', 'light'], media: ['Media', 'secondary'], alta: ['Alta', 'warning'], urgente: ['Urgente', 'danger'] };
   const opts = (o) => Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
   const chip = (map, k) => { const [l, t] = map[k] || [k || '—', 'light']; return `<span class="badge rounded-pill text-bg-${t}">${esc(l)}</span>`; };
@@ -82,9 +82,10 @@
   const catOpts = (arr, vacio = '—') => [['', vacio], ...(arr || []).filter((x) => x.activo !== 0).map((x) => [x.id, x.nombre])];
   const escala = (k, label) => ({ k, label, type: 'select', options: [['', '—'], ['1', '1 · Muy bajo'], ['2', '2 · Bajo'], ['3', '3 · Medio'], ['4', '4 · Alto'], ['5', '5 · Muy alto']] });
   const CAMPOS = {
-    ordenes: (L) => [P(L), { k: 'titulo', label: 'Trabajo que se autoriza', required: true }, { k: 'responsable', label: 'Responsable', required: true },
-      { k: 'fecha_inicio', label: 'Inicio', type: 'date', required: true }, { k: 'fecha_fin', label: 'Fin', type: 'date' }, { k: 'presupuesto', label: 'Presupuesto autorizado', type: 'money' },
-      { k: 'prioridad', label: 'Prioridad', type: 'select', options: opts(PRIORIDAD), default: 'media' }, { k: 'alcance', label: 'Alcance (qué incluye)', type: 'long', required: true }, { k: 'entregables', label: 'Entregables esperados', type: 'long' }],
+    ordenes: (L) => [P(L), { k: 'orden', label: 'Orden (número interno)', placeholder: '618876' }, { k: 'tipo_orden', label: 'Tipo orden', type: 'select', options: [['Gasto', 'Gasto'], ['Activo', 'Activo']] },
+      { k: 'inversion', label: 'Tipo de inversión', type: 'select', options: [['capex', 'Capex'], ['gcapex', 'Gcapex'], ['opex', 'Opex']] }, { k: 'centro_costo', label: 'Centro costo', required: true },
+      { k: 'activo_fijo', label: 'Activo fijo curso' }, { k: 'tipo_activo', label: 'Tipo de activo' }, { k: 'presupuesto', label: 'Presupuesto', type: 'money', required: true },
+      { k: 'activo_productivo', label: 'Activo real productivo', type: 'bool' }, { k: 'responsable', label: 'Responsable' }, { k: 'alcance', label: 'Comentario / alcance', type: 'long' }],
     tareas: (L, X) => [P(L), { k: 'nombre', label: 'Tarea', required: true }, { k: 'grupo', label: 'Grupo o paquete de trabajo', placeholder: 'Diseño, Construcción…' },
       { k: 'responsable', label: 'Responsable' }, { k: 'inicio', label: 'Inicio', type: 'date' }, { k: 'fin', label: 'Fin', type: 'date' },
       { k: 'avance', label: 'Avance %', type: 'int', default: 0 }, { k: 'estado', label: 'Estado', type: 'select', options: opts(T_TAREA) },
@@ -126,15 +127,15 @@
   // ---------- columnas y acciones de cada entidad ----------
   const BASE = { ordenes: 'oficina', tareas: 'planificacion', costos: 'planificacion', recursos: 'planificacion', entregables: 'ejecucion', riesgos: 'control', cambios: 'control', auditorias: 'control', lecciones: 'cierre', beneficios: 'cierre', evaluaciones: 'cierre' };
   const DEF = {
-    ordenes: { title: 'orden de ejecución', newText: 'Nueva orden', icon: 'bi-clipboard2-check', empty: 'Sin órdenes de ejecución. Una orden autoriza iniciar un trabajo: alcance, responsable, fechas y presupuesto; la aprueba la dirección en la Central de aprobaciones.',
-      columns: () => [{ label: 'Orden', main: true, html: (r) => `<b>${esc(r.numero)}</b> ${esc(r.titulo)}<div class="small text-body-secondary fw-normal">${esc(r.responsable || 'Sin responsable')}</div>` },
-        { label: 'Fechas', html: (r) => `<span class="small">${day(r.fecha_inicio)} → ${day(r.fecha_fin)}</span>` }, { label: 'Presupuesto', cls: 'text-end', html: (r) => money(r.presupuesto) },
-        { label: 'Prioridad', html: (r) => chip(PRIORIDAD, r.prioridad) },
+    ordenes: { title: 'orden interna', newText: 'Nueva orden', icon: 'bi-clipboard2-check', empty: 'Sin órdenes internas. Una orden interna aprueba el gasto del dinero (CAPEX, GCAPEX u OPEX) con su centro de costo; se decide en la Central de aprobaciones.',
+      columns: () => [{ label: 'Orden', main: true, html: (r) => `<b>${esc(r.orden || r.numero)}</b> ${esc(r.tipo_orden || '')}<div class="small text-body-secondary fw-normal">${esc(r.centro_costo || r.titulo || '')}</div>` },
+        { label: 'Inversión', html: (r) => esc((r.inversion || '').toUpperCase() || '—') }, { label: 'Presupuesto', cls: 'text-end', html: (r) => money(r.presupuesto) },
+        { label: 'Activo productivo', html: (r) => (r.activo_productivo ? 'Sí' : 'No') },
         { label: 'Estado', html: (r) => chip(T_ORDEN, r.estado) + (r.decision_por ? `<div class="small text-body-secondary">${esc(r.decision_por)} · ${day(r.decision_en)}</div>` : '') + (r.decision_nota && r.estado === 'rechazada' ? `<div class="small text-danger">${esc(r.decision_nota)}</div>` : '') }],
       filters: [{ k: 'estado', options: [['', 'Todos los estados'], ...opts(T_ORDEN)] }],
       acciones: (r, ed) => `<button class="btn btn-sm btn-outline-secondary" data-act="imprimirOrden" title="Imprimir la orden"><i class="bi bi-printer"></i></button>${ed && !window.DW?.me?.business?.readOnly ? ({
         borrador: '<button class="btn btn-sm btn-outline-warning" data-act="solicitar">Enviar a aprobación</button>', rechazada: '<button class="btn btn-sm btn-outline-warning" data-act="solicitar">Reenviar</button>',
-        aprobada: '<button class="btn btn-sm btn-outline-primary" data-act="ejecutar">Iniciar</button>', en_ejecucion: '<button class="btn btn-sm btn-outline-success" data-act="completar">Completar</button>' }[r.estado] || '')
+        aprobada: '<button class="btn btn-sm btn-outline-primary" data-act="ejecutar">Iniciar</button>', en_ejecucion: '<button class="btn btn-sm btn-outline-success" data-act="completar">Cerrar</button>' }[r.estado] || '')
         + (['completada', 'anulada'].includes(r.estado) ? '' : ' <button class="btn btn-sm btn-outline-danger" data-act="anular" title="Anular"><i class="bi bi-x-circle"></i></button>') : ''}` },
     tareas: { title: 'tarea', newText: 'Nueva tarea', icon: 'bi-list-check', empty: 'Aún no hay tareas. Arma el cronograma con fechas e hitos.',
       columns: (L) => [{ label: 'Tarea', main: true, html: (r) => `${r.hito ? '<i class="bi bi-diamond-fill text-warning me-1" title="Hito"></i>' : ''}${esc(r.nombre)}${r.grupo ? `<div class="small text-body-secondary fw-normal">${esc(r.grupo)}</div>` : ''}` },
@@ -207,7 +208,7 @@
   // Acciones de fila: subir documento, revisión de calidad, decidir un cambio
   async function accion(a, r, listo) {
     if (a === 'solicitar') { try { const x = await api(`/api/oficina/ordenes/${r.id}/solicitar`, { method: 'POST' }); toast(x.estado === 'aprobada' ? 'Orden aprobada (no supera el umbral de la PMO)' : 'Enviada a la Central de aprobaciones'); listo(); } catch (x) { toast(x.message, false); } return; }
-    if (a === 'ejecutar' || a === 'completar') { try { await api(`/api/oficina/ordenes/${r.id}/avanzar`, { method: 'POST', body: { estado: a === 'ejecutar' ? 'en_ejecucion' : 'completada' } }); toast(a === 'ejecutar' ? 'Orden en ejecución' : 'Orden completada'); listo(); } catch (x) { toast(x.message, false); } return; }
+    if (a === 'ejecutar' || a === 'completar') { try { await api(`/api/oficina/ordenes/${r.id}/avanzar`, { method: 'POST', body: { estado: a === 'ejecutar' ? 'en_ejecucion' : 'completada' } }); toast(a === 'ejecutar' ? 'Orden en ejecución' : 'Orden cerrada'); listo(); } catch (x) { toast(x.message, false); } return; }
     if (a === 'anular') {
       const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">Anular ${esc(r.numero)}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><textarea class="form-control" name="nota" rows="3" required placeholder="¿Por qué se anula?"></textarea><div class="small text-danger mt-2" data-err></div></div><div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-danger">Anular orden</button></div></form>`);
       el.querySelector('form').onsubmit = async (e) => { e.preventDefault(); try { await api(`/api/oficina/ordenes/${r.id}/avanzar`, { method: 'POST', body: { estado: 'anulada', nota: e.target.nota.value } }); m.hide(); toast('Orden anulada'); listo(); } catch (x) { el.querySelector('[data-err]').textContent = x.message; } };
@@ -285,19 +286,18 @@
       { k: 'alcance', label: 'Alcance del proyecto', type: 'long' }, { k: 'incluye', label: 'Incluye', type: 'long' }, { k: 'excluye', label: 'No incluye (exclusiones)', type: 'long' },
       { k: 'supuestos', label: 'Supuestos', type: 'long' }, { k: 'restricciones', label: 'Restricciones', type: 'long' }, { k: 'criterios_exito', label: 'Criterios de éxito', type: 'long' }]
       : [{ k: 'codigo', label: 'Código', required: true, placeholder: 'PRY-001' }, { k: 'nombre', label: 'Nombre del proyecto', required: true },
-        { k: 'estado', label: 'Estado', type: 'select', options: opts(ESTADOS).filter(([k]) => window.DW?.me?.canManage || ['propuesta', 'en_ejecucion', 'en_pausa', 'cerrado', row?.estado].includes(k)) },
-        { k: 'fase', label: 'Fase', type: 'select', options: opts(FASES) },
         { k: 'fecha_inicio', label: 'Inicio', type: 'date' }, { k: 'fecha_fin', label: 'Fin', type: 'date' }, { k: 'presupuesto', label: 'Presupuesto total', type: 'money' },
         { k: 'sponsor', label: 'Sponsor' }, { k: 'cliente', label: 'Cliente o área usuaria' },
         { k: 'objetivo_id', label: 'Objetivo estratégico', type: 'select', options: catOpts(cat.objetivos) }, { k: 'portafolio_id', label: 'Portafolio', type: 'select', options: catOpts(cat.portafolios) },
         { k: 'programa_id', label: 'Programa', type: 'select', options: catOpts(cat.programas) }, { k: 'plataforma_id', label: 'Plataforma', type: 'select', options: catOpts(cat.plataforma) },
         { k: 'area_id', label: 'Área', type: 'select', options: catOpts(cat.area) }, { k: 'tipo_inversion_id', label: 'Tipo de inversión', type: 'select', options: catOpts(cat.tipo_inversion) },
-        { k: 'peso_tiempo', label: 'Peso del tiempo en la salud %', type: 'int', default: 40 }, { k: 'peso_costo', label: 'Peso del costo %', type: 'int', default: 40 }, { k: 'peso_metodo', label: 'Peso de la metodología %', type: 'int', default: 20 },
+        { k: 'distribucion', label: 'Distribución estratégica', type: 'select', options: [['', '—'], ['Fortalecer', 'Fortalecer'], ['Crecer', 'Crecer'], ['Transformar', 'Transformar']] }, { k: 'enlace_doc', label: 'Enlace al documento del proyecto', type: 'url', placeholder: 'https://' },
+        { k: 'peso_tiempo', label: 'Peso del tiempo %', type: 'int', default: 40 }, { k: 'peso_costo', label: 'Peso del costo %', type: 'int', default: 40 }, { k: 'peso_metodo', label: 'Peso del método %', type: 'int', default: 20 },
         { k: 'descripcion', label: 'Descripción', type: 'long' }, { k: 'objetivo_general', label: 'Objetivo general', type: 'long' }, { k: 'objetivos_especificos', label: 'Objetivos específicos', type: 'long' }];
-    const out = await C.form({ title: alcance ? 'Alcance del proyecto' : row ? `Editar ${row.codigo}` : 'Nuevo proyecto', fields, values: row ? { ...row } : { estado: 'propuesta', fase: 'inicio' }, base: '/api/proyectos' });
+    const out = await C.form({ title: alcance ? 'Alcance del proyecto' : row ? `Editar ${row.codigo}` : 'Nuevo proyecto', fields, values: row ? { ...row } : {}, base: '/api/proyectos' });
     if (!out) return null;
     try {
-      const r = await api(row ? `/api/proyectos/proyectos/${row.id}` : '/api/proyectos/proyectos', { method: row ? 'PATCH' : 'POST', body: out });
+      const r = await api(row ? `/api/proyectos/proyectos/${row.id}` : '/api/proyectos/proyectos', { method: row ? 'PATCH' : 'POST', body: row ? out : { ...out, estado: 'propuesta', fase: 'inicio' } });
       toast(row ? 'Guardado' : 'Proyecto creado'); await lista(true);
       return row ? row.id : r.id;
     } catch (x) { toast(x.message, false); return null; }
@@ -370,7 +370,7 @@
     const TABS = [['resumen', 'Resumen', true], ['alcance', 'Alcance', true], ['cronograma', 'Cronograma', activos.has('planificacion')], ['costos', 'Costos', activos.has('planificacion')],
       ['equipo', 'Equipo', activos.has('planificacion')], ['tareas', 'Tareas', activos.has('ejecucion')], ['entregables', 'Entregables y calidad', activos.has('ejecucion')],
       ['riesgos', 'Riesgos', activos.has('control')], ['cambios', 'Cambios', activos.has('control')], ['auditorias', 'Auditorías', activos.has('control')],
-      ['cierre', 'Cierre y beneficios', activos.has('cierre')], ['ordenes', 'Órdenes de ejecución', activos.has('oficina')], ['documentos', 'Documentos', activos.has('documentos')], ['historial', 'Historial', true]].filter((t) => t[2]);
+      ['cierre', 'Cierre y beneficios', activos.has('cierre')], ['ordenes', 'Órdenes internas', activos.has('oficina')], ['documentos', 'Documentos', activos.has('documentos')], ['historial', 'Historial', true]].filter((t) => t[2]);
     if (!TABS.some((t) => t[0] === tab)) tab = 'resumen';
     host.innerHTML = `<div class="pm-head"><div><div class="d-flex flex-wrap align-items-center gap-2">${volver ? '<button class="btn btn-sm btn-light pm-noprint" data-volver><i class="bi bi-arrow-left"></i></button>' : ''}<h2>${esc(p.codigo)} · ${esc(p.nombre)}</h2>${estado(p.estado)}${semaforo(i)}</div>
         <div class="meta mt-1">Fase de ${esc(FASES[p.fase] || p.fase)} · ${day(p.fecha_inicio)} → ${day(p.fecha_fin)} · PM: ${f.pms.length ? f.pms.map((x) => esc(x.nombre)).join(', ') : '<span class="text-danger">sin PM</span>'}${p.sponsor ? ` · Sponsor: ${esc(p.sponsor)}` : ''}</div></div>
@@ -459,13 +459,13 @@
     await recargarTab(tab);
   }
 
-  // Orden de ejecución lista para imprimir o guardar como PDF
+  // Orden interna lista para imprimir o guardar como PDF
   async function imprimirOrden(o) {
     const L = await lista(), p = L.proyectos.find((x) => x.id === o.proyecto_id) || {};
     const w = window.open('', '_blank'); if (!w) return toast('Permite las ventanas emergentes para imprimir', false);
     const fila = (a, b) => `<tr><th style="width:30%">${a}</th><td style="white-space:pre-wrap">${b || '—'}</td></tr>`;
     w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(o.numero)}</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><style>body{padding:36px;max-width:860px;margin:auto}th{color:#555;font-weight:600}</style></head><body>
-      <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3"><div><div class="small text-secondary">${esc(window.DW?.me?.business?.name || '')} · Oficina de proyectos</div><h1 class="h3 mb-0">Orden de ejecución ${esc(o.numero)}</h1></div><div class="text-end small">${esc(T_ORDEN[o.estado]?.[0] || o.estado)}<br>Prioridad ${esc(o.prioridad)}</div></div>
+      <div class="d-flex justify-content-between align-items-start border-bottom pb-2 mb-3"><div><div class="small text-secondary">${esc(window.DW?.me?.business?.name || '')} · Oficina de proyectos</div><h1 class="h3 mb-0">Orden interna ${esc(o.numero)}</h1></div><div class="text-end small">${esc(T_ORDEN[o.estado]?.[0] || o.estado)}<br>Prioridad ${esc(o.prioridad)}</div></div>
       <table class="table table-sm">${fila('Proyecto', `${esc(p.codigo || '')} · ${esc(p.nombre || '')}`)}${fila('Trabajo autorizado', esc(o.titulo))}${fila('Alcance', esc(o.alcance))}${fila('Entregables esperados', esc(o.entregables))}${fila('Responsable', esc(o.responsable))}
       ${fila('Fechas', `${day(o.fecha_inicio)} → ${day(o.fecha_fin)}`)}${fila('Presupuesto autorizado', money(o.presupuesto))}${fila('Solicitada por', `${esc(o.solicitado_por || '')} ${o.solicitado_en ? `· ${day(o.solicitado_en)}` : ''}`)}${fila('Decisión', o.decision_por ? `${esc(T_ORDEN[o.estado]?.[0] || '')} por ${esc(o.decision_por)} · ${day(o.decision_en)}${o.decision_nota ? `<br>${esc(o.decision_nota)}` : ''}` : 'Pendiente')}</table>
       <div class="row mt-5 text-center small"><div class="col">______________________<br>Solicita (PM)</div><div class="col">______________________<br>Aprueba (dirección PMO)</div><div class="col">______________________<br>Responsable</div></div>

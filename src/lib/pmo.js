@@ -6,6 +6,29 @@ import { all, one, today } from './crud.js';
 export const ESTADOS = ['propuesta', 'aprobado', 'en_ejecucion', 'en_pausa', 'cerrado', 'cancelado'];
 export const FASES = ['inicio', 'planificacion', 'ejecucion', 'control', 'cierre'];
 export const ACTIVOS = ['aprobado', 'en_ejecucion', 'en_pausa'];
+// Flujo del programa original: un proyecto activo va por etapas (puertas); cada una pide su documentación
+export const ETAPAS = ['ideacion', 'factibilidad', 'desarrollo', 'escalamiento', 'cierre'];
+export const LINEAS = ['ideacion', 'factibilidad', 'desarrollo', 'cierre', 'cambios'];
+export const DISTRIBUCION = ['Fortalecer', 'Crecer', 'Transformar'];
+// Estado que se ve y se elige en la lista (como el original) ↔ estado + etapa guardados
+export const ESTADOS_FLUJO = {
+  borrador: { estado: 'propuesta', label: 'Borrador' },
+  ideacion: { estado: 'en_ejecucion', etapa: 'ideacion', label: 'Ideación' },
+  factibilidad: { estado: 'en_ejecucion', etapa: 'factibilidad', label: 'Factibilidad' },
+  desarrollo: { estado: 'en_ejecucion', etapa: 'desarrollo', label: 'Desarrollo' },
+  escalamiento: { estado: 'en_ejecucion', etapa: 'escalamiento', label: 'Escalamiento' },
+  cierre: { estado: 'en_ejecucion', etapa: 'cierre', label: 'Cierre' },
+  pausa: { estado: 'en_pausa', label: 'Pausa' },
+  cancelado: { estado: 'cancelado', label: 'Cancelado' },
+  terminado: { estado: 'cerrado', label: 'Terminado' },
+};
+export function estadoFlujo(p) {
+  if (p.estado === 'propuesta') return 'borrador';
+  if (p.estado === 'en_pausa') return 'pausa';
+  if (p.estado === 'cancelado') return 'cancelado';
+  if (p.estado === 'cerrado') return 'terminado';
+  return ETAPAS.includes(p.etapa) ? p.etapa : 'ideacion';
+}
 export const esManager = (c) => ['owner', 'admin'].includes(c.role);
 export const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -126,7 +149,7 @@ export async function indicadores(env, businessId, soloId = null) {
   const hoy = today(), mesHoy = hoy.slice(0, 7);
   const w = soloId ? ' AND proyecto_id = ?' : '';
   const a = soloId ? [businessId, soloId] : [businessId];
-  const [proys, tareas, costos, ents, riesgos, cambios, auds] = await Promise.all([
+  const [proys, tareas, costos, ents, riesgos, cambios, auds, mets] = await Promise.all([
     all(env, `SELECT * FROM pm_proyectos WHERE business_id = ?${soloId ? ' AND id = ?' : ''}`, ...a),
     all(env, `SELECT proyecto_id, nombre, inicio, fin, avance, estado, hito FROM pm_tareas WHERE business_id = ?${w}`, ...a),
     all(env, `SELECT proyecto_id, mes, SUM(presupuesto) p, SUM(ejecutado) e FROM pm_costos WHERE business_id = ?${w} GROUP BY proyecto_id, mes`, ...a),
@@ -134,7 +157,9 @@ export async function indicadores(env, businessId, soloId = null) {
     all(env, `SELECT proyecto_id, probabilidad, impacto, estado FROM pm_riesgos WHERE business_id = ?${w}`, ...a),
     all(env, `SELECT proyecto_id, estado FROM pm_cambios WHERE business_id = ?${w}`, ...a),
     all(env, `SELECT proyecto_id, estado FROM pm_auditorias WHERE business_id = ?${w}`, ...a),
+    all(env, `SELECT proyecto_id, AVG(calificacion) prom, COUNT(*) n FROM pm_metodo WHERE business_id = ?${w} GROUP BY proyecto_id`, ...a),
   ]);
+  const MET = new Map(mets.map((m) => [m.proyecto_id, m]));
   const by = (rows) => { const m = new Map(); for (const r of rows) { if (!m.has(r.proyecto_id)) m.set(r.proyecto_id, []); m.get(r.proyecto_id).push(r); } return m; };
   const T = by(tareas), C = by(costos), E = by(ents), R = by(riesgos), K = by(cambios), A = by(auds);
   const out = new Map();
@@ -161,7 +186,9 @@ export async function indicadores(env, businessId, soloId = null) {
     const cpi = ac > 0 ? ev / ac : null;
     const es = (E.get(p.id) || []).filter((x) => x.estado !== 'no_aplica');
     const aprob = es.filter((x) => x.estado === 'aprobado').length;
-    const metodo = es.length ? aprob / es.length : null;
+    // Método: con documentos por etapa (flujo del original) es el promedio de su calificación; si no, la proporción de entregables aprobados
+    const met = MET.get(p.id);
+    const metodo = met?.n ? met.prom / 100 : es.length ? aprob / es.length : null;
     const sTiempo = spi == null ? 100 : Math.min(1, spi) * 100;
     const sCosto = cpi == null ? (bac && ac > bac ? 60 : 100) : Math.min(1, cpi) * 100;
     const sMetodo = metodo == null ? 100 : Math.min(100, (metodo / Math.max(0.05, avPlan ?? 1)) * 100);
@@ -234,10 +261,72 @@ export const CATALOGO_INICIAL = [
   ['plantilla', 'Control de cambios', null, null, 'control'], ['plantilla', 'Informe de desempeño', null, null, 'control'],
   ['plantilla', 'Acta de cierre y aceptación', null, null, 'cierre'], ['plantilla', 'Lecciones aprendidas', null, null, 'cierre'],
 ];
+// Documentación necesaria por etapa (como en el programa original) y tipos de riesgo «Durante el proyecto»: se agregan también a negocios que ya existían
+export const CATALOGO_FLUJO = [
+  ['documento_req', 'Presentación puerta 1', 'PPT', null, 'ideacion'],
+  ['documento_req', 'Plan de proyecto', 'DOC', null, 'ideacion'],
+  ['documento_req', 'Documento de alcance', 'DOC', null, 'ideacion'],
+  ['documento_req', 'Mapa de actores', 'DOC', null, 'ideacion'],
+  ['documento_req', 'Gestión de riesgos', 'DOC', null, 'ideacion'],
+  ['documento_req', 'Presupuesto preliminar', 'XLSX', null, 'ideacion'],
+  ['documento_req', 'Análisis de mercado', 'XLSX', null, 'ideacion'],
+  ['documento_req', 'Estudio de viabilidad técnica', 'DOC', null, 'factibilidad'],
+  ['documento_req', 'Informe de factibilidad', 'DOC', null, 'factibilidad'],
+  ['documento_req', 'Evaluación de riesgos', 'DOC', null, 'factibilidad'],
+  ['documento_req', 'Proyección financiera', 'XLSX', null, 'factibilidad'],
+  ['documento_req', 'Análisis de costos', 'XLSX', null, 'factibilidad'],
+  ['documento_req', 'Presentación a stakeholders', 'PPT', null, 'factibilidad'],
+  ['documento_req', 'Especificaciones detalladas', 'DOC', null, 'desarrollo'],
+  ['documento_req', 'Cronograma de desarrollo', 'XLSX', null, 'desarrollo'],
+  ['documento_req', 'Plan de pruebas', 'DOC', null, 'desarrollo'],
+  ['documento_req', 'Manual de usuario', 'DOC', null, 'desarrollo'],
+  ['documento_req', 'Presentación de avance', 'PPT', null, 'desarrollo'],
+  ['documento_req', 'Reporte de incidencias', 'XLSX', null, 'desarrollo'],
+  ['documento_req', 'Acta de cierre', 'DOC', null, 'cierre'],
+  ['documento_req', 'Informe de cierre', 'DOC', null, 'cierre'],
+  ['documento_req', 'Lecciones aprendidas', 'DOC', null, 'cierre'],
+  ['documento_req', 'Acta de entrega a operación', 'DOC', null, 'cierre'],
+  ['documento_req', 'Gestión del cambio', 'DOC', null, 'cambios'],
+  ['tipo_riesgo', 'Los ejecutivos no apoyan el proyecto', 'Apoyo Ejecutivo'],
+  ['tipo_riesgo', 'Los ejecutivos no están comprometidos con el proyecto', 'Apoyo Ejecutivo'],
+  ['tipo_riesgo', 'El conflicto entre los ejecutivos interesados interrumpe/afecta el proyecto', 'Apoyo Ejecutivo'],
+  ['tipo_riesgo', 'La rotación de ejetuctivos afecta el proyecto', 'Apoyo Ejecutivo'],
+  ['tipo_riesgo', 'El alcance está mal definido', 'Alcance'],
+  ['tipo_riesgo', 'El arrastre/aumento del alcance infla el alcance', 'Alcance'],
+  ['tipo_riesgo', 'El Project Manager infla el alcance del proyecto', 'Alcance'],
+  ['tipo_riesgo', 'Las estimaciones son inexactas', 'Alcance'],
+  ['tipo_riesgo', 'Las dependencias son inexactas', 'Alcance'],
+  ['tipo_riesgo', 'Las actividades están faltando desde el alcance', 'Alcance'],
+  ['tipo_riesgo', 'Los presupuestos del costo son inexactos', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Precios de materia prima variables', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Tasa de cambio variable', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Sobrecarga en la Gestión de Cambios', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Conflicto de los interesados sobre los cambios propuestos', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Percepciones de que un proyecto falló debido a cambios', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Falta de un sistema de Gestión de Cambio', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Falta de un proceso de Gestión de Cambio', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Falta de un Comité de Gestión de Cambios', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Prioridades de cambio incorrectas', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Baja calidad de las solicitudes de cambio', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Las solicitudes de cambio entran en conflicto con los requisitos', 'Gestión del Costo'],
+  ['tipo_riesgo', 'Los interesados no están comprometidos', 'Partes interesadas'],
+  ['tipo_riesgo', 'Los interesados tienen expectativas imprecisas o no están bien definidas', 'Partes interesadas'],
+  ['tipo_riesgo', 'Rotación de las partes interesadas', 'Partes interesadas'],
+  ['tipo_riesgo', 'Las partes interesadas no apoyan el proyecto', 'Partes interesadas'],
+  ['tipo_riesgo', 'Conflicto de partes interesadas', 'Partes interesadas'],
+  ['tipo_riesgo', 'Las entradas del proceso son de baja calidad', 'Partes interesadas'],
+  ['tipo_riesgo', 'El equipo del proyecto entiende mal los requisitos', 'Comunicación'],
+  ['tipo_riesgo', 'Elevada comunicación', 'Comunicación'],
+  ['tipo_riesgo', 'Baja comunicación', 'Comunicación'],
+  ['tipo_riesgo', 'Los usuarios tienen expectativas imprecisas', 'Comunicación'],
+  ['tipo_riesgo', 'Las personas afectadas no se mantienen informadas', 'Comunicación'],
+];
 export async function asegurarCatalogo(env, businessId) {
-  if (await one(env, 'SELECT 1 FROM pm_catalogos WHERE business_id = ? LIMIT 1', businessId)) return;
+  const tipos = new Set((await all(env, 'SELECT DISTINCT tipo FROM pm_catalogos WHERE business_id = ?', businessId)).map((x) => x.tipo));
+  const faltan = [...(tipos.size ? [] : CATALOGO_INICIAL), ...CATALOGO_FLUJO.filter(([tipo]) => !tipos.has(tipo))];
+  if (!faltan.length) return;
   const t = Date.now();
-  await env.DB.batch(CATALOGO_INICIAL.map(([tipo, nombre, detalle = null, peso = null, fase = null], i) =>
+  await env.DB.batch(faltan.map(([tipo, nombre, detalle = null, peso = null, fase = null], i) =>
     env.DB.prepare('INSERT INTO pm_catalogos (business_id, tipo, nombre, detalle, peso, fase, orden, activo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
       .bind(businessId, tipo, nombre, detalle, peso, fase, i, t, t)));
 }
