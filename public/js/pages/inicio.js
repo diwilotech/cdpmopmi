@@ -9,31 +9,36 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
     const { api, esc } = window.App;
     const C = window.App.Crud;
     const V = await PM.viz();
-    // Como en la imagen de la arquitectura PMO: cinco bloques con sus partes y el Dashboard general
+    // Arquitectura funcional: Dirección arriba, los módulos del ciclo en tarjetas de color y el Dashboard general abajo
     const BLOQUES = [
-      ['estrategia', '1. Dirección estratégica', 'bi-bullseye', '/staff/estrategia.html', ['Objetivos', 'Portafolios', 'Programas', 'Priorización']],
-      ['planificacion', '2. Planificación', 'bi-calendar-range', '/staff/proyectos.html', ['Alcance', 'Tiempo', 'Costos', 'Recursos']],
-      ['ejecucion', '3. Ejecución', 'bi-play-circle', '/staff/ejecucion.html', ['Tareas', 'Equipos', 'Entregables', 'Calidad']],
-      ['control', '4. Control', 'bi-speedometer2', '/staff/control.html', ['Indicadores', 'Riesgos', 'Cambios', 'Auditorías']],
-      ['cierre', '5. Cierre y mejora', 'bi-flag', '/staff/cierre.html', ['Resultados', 'Lecciones aprendidas', 'Beneficios']]];
+      ['estrategia', 'Dirección', 'bi-compass', '/staff/estrategia.html', ['Objetivos estratégicos', 'Plataformas', 'Tipos de inversión', 'Priorización'], '#6366f1'],
+      ['proyectos', 'Proyectos', 'bi-kanban', '/staff/proyectos.html', ['Ideación', 'Factibilidad', 'Desarrollo', 'Cierre'], '#0ea5e9'],
+      ['ejecucion', 'Seguimiento', 'bi-activity', '/staff/ejecucion.html', ['Avance', 'Equipo', 'Entregables', 'Calidad'], '#14b8a6'],
+      ['desempeno', 'Desempeño', 'bi-speedometer2', '/staff/desempeno.html', ['Método', 'Costo', 'Tiempo', 'Calificación PM'], '#f59e0b'],
+      ['costos', 'Costos', 'bi-cash-coin', '/staff/costos.html', ['CAPEX', 'GCAPEX', 'OPEX', 'Flujo de caja'], '#ec4899'],
+      ['oficina', 'Oficina PMO', 'bi-building-check', '/staff/oficina.html', ['Aprobaciones', 'Tipo de PMO', 'Bitácora'], '#8b5cf6']];
     const DASH = [['Estado de proyectos', 'pm-d-est', 'bi-kanban'], ['Desempeño', 'pm-d-sem', 'bi-heart-pulse'], ['Alertas', 'pm-d-al', 'bi-bell']];
     const activos = new Set(me.modules.map((m) => m.id));
-    host.innerHTML = `<style>.pm-arq{border:1px solid var(--bs-border-color);border-radius:16px;padding:14px;margin-bottom:14px;background:var(--bs-body-bg)}
-      .pm-arq>h3{font-size:1.05rem;margin:0 0 12px}.pm-arq .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.pm-arq .g{grid-template-columns:1fr}}
-      .pm-arq a.b{display:block;text-align:center;padding:14px 12px;border-radius:12px;text-decoration:none;color:inherit;background:rgba(var(--bs-body-color-rgb),.045);border:1px solid transparent;transition:border-color .12s,transform .12s}
-      .pm-arq a.b:hover{border-color:var(--dw-p);transform:translateY(-1px)}.pm-arq a.b b{display:block;text-transform:uppercase;letter-spacing:.02em;font-size:.98rem;margin-bottom:3px}.pm-arq a.b small{color:var(--bs-secondary-color);font-size:.82rem}
-      .pm-arq a.b.top{background:var(--dw-p);color:#fff}.pm-arq a.b.top small{color:rgba(255,255,255,.85)}
-      .pm-arq a.b.dash{background:color-mix(in srgb,#16a34a 9%,var(--bs-body-bg))}.pm-arq .fl{text-align:center;color:var(--bs-secondary-color);margin:6px 0}
-      .pm-arq .s{color:inherit;text-decoration:none}.pm-arq .s:hover{text-decoration:underline}
-      .pm-bl2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:16px}.pm-bl2 a{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dw-p) 40%,transparent);background:color-mix(in srgb,var(--dw-p) 8%,var(--bs-body-bg));color:inherit;text-decoration:none}.pm-bl2 a:hover{border-color:var(--dw-p)}.pm-bl2 i{font-size:1.4rem;color:var(--dw-p)}.pm-bl2 .n{margin-left:auto;font-weight:700;font-size:1.1rem}</style>
-      <div class="pm-arq"><h3>Arquitectura funcional de una PMO</h3>${(() => {
-        const caja = ([, t, , ruta, items], cls = '') => `<a class="b ${cls}" href="${ruta}"><b>${t}</b><small>${items.join(' · ')}</small></a>`;
+    host.innerHTML = `<style>
+      .pm-arq{position:relative;border-radius:22px;padding:20px;margin-bottom:18px;overflow:hidden;background:radial-gradient(1200px 300px at 0% 0%,color-mix(in srgb,#6366f1 10%,transparent),transparent 60%),radial-gradient(900px 300px at 100% 100%,color-mix(in srgb,#14b8a6 10%,transparent),transparent 60%),var(--bs-body-bg);border:1px solid color-mix(in srgb,var(--bs-border-color) 70%,transparent);box-shadow:0 10px 30px -18px rgba(15,23,42,.35)}
+      .pm-arq .hd{display:flex;align-items:center;gap:10px;margin-bottom:16px}.pm-arq .hd h3{font-size:1.1rem;font-weight:700;margin:0;letter-spacing:-.01em}.pm-arq .hd span{font-size:.8rem;color:var(--bs-secondary-color)}
+      .pm-arq .k{--c:var(--dw-p);position:relative;display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:16px;text-decoration:none;color:inherit;background:color-mix(in srgb,var(--c) 6%,var(--bs-body-bg));border:1px solid color-mix(in srgb,var(--c) 22%,transparent);transition:transform .15s,box-shadow .15s,border-color .15s}
+      .pm-arq .k:hover{transform:translateY(-2px);border-color:var(--c);box-shadow:0 12px 24px -16px var(--c)}
+      .pm-arq .k .ic{flex:0 0 42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:1.25rem;color:#fff;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 60%,#000));box-shadow:0 6px 14px -8px var(--c)}
+      .pm-arq .k b{display:block;font-size:.98rem;margin-bottom:6px}.pm-arq .k .ch{display:flex;flex-wrap:wrap;gap:4px}
+      .pm-arq .k .ch i{font-style:normal;font-size:.72rem;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c) 12%,transparent);color:color-mix(in srgb,var(--c) 70%,var(--bs-body-color))}
+      .pm-arq .k .n{position:absolute;top:10px;right:12px}
+      .pm-arq .top{background:linear-gradient(120deg,var(--c),color-mix(in srgb,var(--c) 55%,#0f172a));border:0;color:#fff;align-items:center}.pm-arq .top .ic{background:rgba(255,255,255,.18);box-shadow:none}.pm-arq .top .ch i{background:rgba(255,255,255,.18);color:#fff}.pm-arq .top b{font-size:1.1rem}
+      .pm-arq .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+      .pm-arq .fl{display:flex;justify-content:center;margin:6px 0}.pm-arq .fl::before{content:"";width:2px;height:16px;border-radius:2px;background:linear-gradient(var(--bs-border-color),transparent)}
+      .pm-arq .dash{--c:#16a34a;margin-top:12px;align-items:center}.pm-arq .s{cursor:pointer}.pm-arq .s:hover{text-decoration:underline}
+    </style>
+      <div class="pm-arq"><div class="hd"><h3>Arquitectura funcional de la PMO</h3><span>Toca un bloque para entrar</span></div>${(() => {
+        const caja = ([id, t, ic, ruta, items, c], cls = '') => `<a class="k ${cls}" style="--c:${c}" href="${ruta}"><span class="ic"><i class="bi ${ic}"></i></span><span class="flex-grow-1"><b>${t}</b><span class="ch">${items.map((x) => `<i>${x}</i>`).join('')}</span></span>${id === 'oficina' ? '<span class="n" data-pend></span>' : ''}</a>`;
         const [b1, ...resto] = BLOQUES.filter(([id]) => activos.has(id));
-        return `${b1 ? `${caja(b1, 'top')}<div class="fl" aria-hidden="true">↓</div>` : ''}<div class="g">${resto.map((x) => caja(x)).join('')}</div>
-          <a class="b dash mt-2" href="#pm-d-est" data-ancla="pm-d-est"><b>Dashboard general de la PMO</b><small>${DASH.map(([x, ancla]) => `<span class="s" data-ancla="${ancla}" role="link" tabindex="0">${x}</span>`).join(' · ')}</small></a>`;
+        return `${b1 ? `${caja(b1, 'top')}<div class="fl" aria-hidden="true"></div>` : ''}<div class="g">${resto.map((x) => caja(x)).join('')}</div>
+          <a class="k dash" href="#pm-d-est" data-ancla="pm-d-est"><span class="ic"><i class="bi bi-grid-1x2"></i></span><span class="flex-grow-1"><b>Dashboard general de la PMO</b><span class="ch">${DASH.map(([x, ancla]) => `<i class="s" data-ancla="${ancla}" role="link" tabindex="0">${x}</i>`).join('')}</span></span></a>`;
       })()}</div>
-      <div class="pm-bl2">${activos.has('oficina') ? '<a href="/staff/oficina.html"><i class="bi bi-building-check"></i><span><b>Oficina PMO · Central de aprobaciones</b><small class="d-block text-body-secondary">Órdenes internas, aprobaciones, roles y tipo de PMO</small></span><span class="n" data-pend></span></a>' : ''}
-        ${activos.has('documentos') ? '<a href="/staff/documentos.html"><i class="bi bi-journal-richtext"></i><span><b>Documentación</b><small class="d-block text-body-secondary">Oficina PMO, plantillas PMI y documentos de cada proyecto</small></span></a>' : ''}</div>
       <div data-cuerpo></div>`;
     const cuerpo = host.querySelector('[data-cuerpo]');
     host.querySelectorAll('[data-ancla]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); host.querySelector(`#${a.dataset.ancla}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
