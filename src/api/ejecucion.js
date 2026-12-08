@@ -71,7 +71,7 @@ export function routes(r) {
   r.get('/api/ejecucion/resumen', `tenant:${MOD}`, async (c) => {
     const B = c.businessId;
     const [pms, recursos, ents] = await Promise.all([
-      all(c.env, "SELECT x.proyecto_id, u.id user_id, COALESCE(NULLIF(u.name, ''), u.email) nombre, u.email correo, p.fecha_inicio desde, p.fecha_fin hasta FROM pm_proyecto_pms x JOIN users u ON u.id = x.user_id JOIN pm_proyectos p ON p.id = x.proyecto_id AND p.business_id = x.business_id WHERE x.business_id = ?", B),
+      all(c.env, "SELECT x.proyecto_id, u.id user_id, COALESCE(NULLIF(u.name, ''), u.email) nombre, (SELECT iniciales FROM pm_miembros mm WHERE mm.business_id = x.business_id AND mm.user_id = u.id) iniciales, u.email correo, p.fecha_inicio desde, p.fecha_fin hasta FROM pm_proyecto_pms x JOIN users u ON u.id = x.user_id JOIN pm_proyectos p ON p.id = x.proyecto_id AND p.business_id = x.business_id WHERE x.business_id = ?", B),
       all(c.env, 'SELECT r.proyecto_id, r.nombre, r.rol, r.tipo, r.correo, r.dedicacion, COALESCE(r.desde, p.fecha_inicio) desde, COALESCE(r.hasta, p.fecha_fin) hasta FROM pm_recursos r JOIN pm_proyectos p ON p.id = r.proyecto_id AND p.business_id = r.business_id WHERE r.business_id = ?', B),
       all(c.env, "SELECT proyecto_id, fase, estado, calidad, COUNT(*) n FROM pm_entregables WHERE business_id = ? AND estado <> 'no_aplica' GROUP BY proyecto_id, fase, estado, calidad", B),
     ]);

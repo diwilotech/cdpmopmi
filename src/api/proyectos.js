@@ -9,7 +9,7 @@
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { ESTADOS, FASES, ACTIVOS, ETAPAS, DISTRIBUCION, ESTADOS_FLUJO, estadoFlujo, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo, exigirAprobar, anotarDecision, puedeAprobar } from '../lib/pmo.js';
+import { ESTADOS, FASES, ACTIVOS, ETAPAS, DISTRIBUCION, ESTADOS_FLUJO, estadoFlujo, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo, exigirAprobar, anotarDecision, puedeAprobar, iniciales3, INICIALES_SQL } from '../lib/pmo.js';
 
 const MOD = 'proyectos';
 const CODIGO = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
@@ -55,9 +55,9 @@ async function ponerPMs(c, proyectoId, ids) {
 }
 
 async function pmsDe(c) {
-  const rows = await all(c.env, `SELECT p.proyecto_id, u.id, COALESCE(NULLIF(u.name, ''), u.email) AS nombre FROM pm_proyecto_pms p JOIN users u ON u.id = p.user_id WHERE p.business_id = ?`, c.businessId);
+  const rows = await all(c.env, `SELECT p.proyecto_id, u.id, COALESCE(NULLIF(u.name, ''), u.email) AS nombre, ${INICIALES_SQL} AS ini FROM pm_proyecto_pms p JOIN users u ON u.id = p.user_id WHERE p.business_id = ?`, c.businessId, c.businessId);
   const m = new Map();
-  for (const r of rows) { if (!m.has(r.proyecto_id)) m.set(r.proyecto_id, []); m.get(r.proyecto_id).push({ id: r.id, nombre: r.nombre }); }
+  for (const r of rows) { if (!m.has(r.proyecto_id)) m.set(r.proyecto_id, []); m.get(r.proyecto_id).push({ id: r.id, nombre: r.nombre, iniciales: r.ini || iniciales3(r.nombre) }); }
   return m;
 }
 
@@ -244,9 +244,9 @@ export function routes(r) {
         cambios_pendientes: i.cambios_pendientes || 0, tareas_vencidas: i.tareas_vencidas || 0, sobrecosto: !!i.sobrecosto,
         fecha_inicio: p.fecha_inicio, fecha_fin: p.fecha_fin, cierre_fecha: p.cierre_fecha, acta: !!p.cierre_resultado, lecciones: L.get(p.id) || 0, docs: D.get(p.id) || {}, bac: i.bac ?? 0, ac: i.ac ?? 0 };
     });
-    const personas = new Map(); for (const r of rows) for (const x of r.pms) personas.set(x.id, x.nombre);
+    const personas = new Map(); for (const r of rows) for (const x of r.pms) personas.set(x.id, x);
     return json({ rows, requeridos: Object.fromEntries(req.map((x) => [x.fase, x.n])), estados: Object.fromEntries(Object.entries(ESTADOS_FLUJO).map(([k, v]) => [k, v.label])),
-      filtros: { pms: [...personas].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre)), plataformas: cat.filter((x) => x.tipo === 'plataforma').map((x) => ({ id: x.id, nombre: x.nombre })),
+      filtros: { pms: [...personas.values()].map(({ id, nombre, iniciales }) => ({ id, nombre, iniciales })).sort((a, b) => a.nombre.localeCompare(b.nombre)), plataformas: cat.filter((x) => x.tipo === 'plataforma').map((x) => ({ id: x.id, nombre: x.nombre })),
         anios: [...new Set(rows.map((r) => r.anio).filter(Boolean))].sort((a, b) => b - a) },
       puede_aprobar: await puedeAprobar(c) });
   });

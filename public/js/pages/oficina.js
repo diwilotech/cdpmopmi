@@ -1,5 +1,5 @@
-// Oficina PMO: Central de aprobaciones (todo lo que espera una decisión, en un solo lugar), órdenes internas,
-// personas con su rol PMO, tipo de PMO y bitácora de decisiones.
+// Oficina PMO: Central de aprobaciones (proyectos con algo por decidir), tipo de PMO (y dónde viven los documentos) y bitácora.
+// Las órdenes internas se manejan en la ficha de cada proyecto; las personas y sus roles PMO, en Equipo.
 DW.ready.then(async (me) => {
   if (!me.pageAllowed) return;
   const { api, esc, toast, modal } = window.App;
@@ -13,16 +13,15 @@ DW.ready.then(async (me) => {
     control: 'Apoya y además exige cumplimiento: metodología, informes, revisiones de fase y auditorías. Control medio (el más común).',
     directiva: 'Dirige los proyectos: los PM dependen de la PMO y le reportan. Control alto, típico de sectores regulados.' };
   let modo = new URLSearchParams(location.hash.slice(1)).get('v') || 'aprobaciones';
+  if (!['aprobaciones', 'tipo', 'bitacora'].includes(modo)) modo = 'aprobaciones';
 
-  C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['ordenes', 'Órdenes internas'], ['personas', 'Personas y roles'], ['tipo', 'Tipo de PMO'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
+  C.seg(seg, [['aprobaciones', 'Central de aprobaciones'], ['tipo', 'Tipo de PMO'], ['bitacora', 'Bitácora']], (k) => { modo = k; history.replaceState(null, '', `#v=${k}`); pintar(); }, modo);
 
   async function pintar() {
     acc.innerHTML = '';
     view.innerHTML = '<div data-sk></div>'; V?.esqueleto(view.querySelector('[data-sk]'), 3);
     try {
       if (modo === 'aprobaciones') await aprobaciones();
-      else if (modo === 'ordenes') await ordenes();
-      else if (modo === 'personas') await personas();
       else if (modo === 'tipo') await tipo();
       else await bitacora();
     } catch (x) { view.innerHTML = `<div class="dw-card text-danger">${esc(x.message)}</div>`; }
@@ -33,7 +32,7 @@ DW.ready.then(async (me) => {
   const GRUPOS = [['borrador', 'Borrador', 'bi-pencil-square', 'dark'], ['activos', 'Activos', 'bi-play-circle', 'primary'], ['pausa', 'Pausa', 'bi-pause-circle', 'warning'], ['cancelado', 'Cancelado', 'bi-x-circle', 'danger'], ['terminado', 'Terminado', 'bi-check-circle', 'success']];
   const TONO = { borrador: 'secondary', ideacion: 'info', factibilidad: 'primary', desarrollo: 'primary', escalamiento: 'primary', cierre: 'primary', pausa: 'warning', cancelado: 'danger', terminado: 'success' };
   const grupoDe = (e) => (['borrador', 'pausa', 'cancelado', 'terminado'].includes(e) ? e : 'activos');
-  const ini = (n) => String(n || '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+  const ini = (n) => { const w = String(n || '').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return !w.length ? '???' : w.length >= 3 ? w[0][0] + w[1][0] + w[2][0] : w.length === 2 ? (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X') : w[0].slice(0, 3).padEnd(3, 'X'); };
   const fA = JSON.parse(sessionStorage.getItem('pm_aprob') || 'null') || { grupos: [], pm: '', plat: '', anio: '', q: '' };
   let A = null; // { d: pendientes, L: listado }
 
@@ -41,7 +40,6 @@ DW.ready.then(async (me) => {
     const [d, L] = await Promise.all([api('/api/oficina/pendientes'), api('/api/proyectos/listado')]);
     A = { d, L };
     view.innerHTML = `${!d.puede_aprobar ? '<div class="alert alert-light small"><i class="bi bi-info-circle me-1"></i>Puedes ver lo que está pendiente. Deciden el propietario, los administradores y los roles de dirección de la PMO.</div>' : ''}
-      <div data-k></div>
       <div class="dw-card mb-3"><div class="d-flex flex-wrap gap-2 align-items-center justify-content-center">
         <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Estado del proyecto">${GRUPOS.map(([k, l, i, t]) => `<button type="button" class="btn btn-outline-${t}" data-g="${k}"><i class="bi ${i} me-1"></i>${l} <span class="badge rounded-pill text-bg-light ms-1" data-n="${k}"></span></button>`).join('')}</div>
         <div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text"><i class="bi bi-person me-1"></i>PM</span><select class="form-select" data-f="pm"><option value="">Todos los PMs</option>${L.filtros.pms.map((p) => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('')}</select></div>
@@ -50,11 +48,6 @@ DW.ready.then(async (me) => {
         <div class="input-group input-group-sm" style="max-width:220px"><span class="input-group-text"><i class="bi bi-search"></i></span><input class="form-control" data-f="q" placeholder="Buscar proyecto" aria-label="Buscar proyecto"></div>
       </div></div>
       <div data-lista></div>`;
-    V.kpis(view.querySelector('[data-k]'), [
-      { titulo: 'Esperan decisión', valor: String(d.items.length), detalle: d.puede_aprobar ? 'Tú puedes decidirlos' : 'Los decide la dirección de la PMO', icono: 'bi-inbox', tono: d.items.length ? 'aviso' : 'ok' },
-      { titulo: 'Proyectos con pendientes', valor: String(new Set(d.items.map((x) => x.proyecto_id || 0)).size), detalle: 'Ábrelos para revisar', icono: 'bi-kanban' },
-      { titulo: 'Órdenes y solicitudes', valor: String(d.por_tipo.orden + d.por_tipo.solicitud), detalle: PM.money(d.items.filter((x) => ['orden', 'solicitud'].includes(x.tipo)).reduce((s, x) => s + (x.monto || 0), 0)), icono: 'bi-clipboard2-check' },
-      { titulo: 'Cambios, entregables y documentos', valor: String(d.por_tipo.cambio + d.por_tipo.entregable + d.por_tipo.documento), detalle: `${d.por_tipo.cierre} cierres · ${d.por_tipo.proyecto} propuestas`, icono: 'bi-file-earmark-check' }]);
     view.querySelectorAll('[data-f]').forEach((el) => { el.value = fA[el.dataset.f] || ''; el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { fA[el.dataset.f] = el.value; lista(); }); });
     view.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { fA.grupos = fA.grupos.includes(b.dataset.g) ? fA.grupos.filter((x) => x !== b.dataset.g) : [...fA.grupos, b.dataset.g]; lista(); });
     lista();
@@ -78,15 +71,14 @@ DW.ready.then(async (me) => {
     const fila = (id, r) => {
       const its = por.get(id), viejo = its.map((x) => x.fecha).filter(Boolean).sort()[0];
       const chips = Object.keys(TIPOS).filter((t) => its.some((x) => x.tipo === t)).map((t) => `<span class="badge rounded-pill text-bg-light border me-1" title="${TIPOS[t][0]}"><i class="bi ${TIPOS[t][1]} me-1"></i>${its.filter((x) => x.tipo === t).length} ${TIPOS[t][0].toLowerCase()}</span>`).join('');
-      const monto = its.reduce((s, x) => s + (x.monto || 0), 0);
       return `<tr data-pid="${id}" style="cursor:pointer"><td>${r ? `<b>${esc(r.codigo)}</b> <span class="small">${esc(r.nombre)}</span>` : '<span class="text-body-secondary">Sin proyecto (documentos generales)</span>'}</td>
-        <td>${esc(r?.plataforma || '—')}</td><td>${r ? (r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(ini(p.nombre))}</span>`).join(' ') || '—') : '—'}</td>
+        <td>${esc(r?.plataforma || '—')}</td><td>${r ? (r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || ini(p.nombre))}</span>`).join(' ') || '—') : '—'}</td>
         <td>${r ? `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(L.estados[r.estado_flujo])}</span>` : ''}</td>
-        <td>${chips}</td><td class="text-end" data-order="${its.length}"><b>${its.length}</b></td><td class="text-end" data-order="${monto}">${monto ? PM.money(monto) : '—'}</td><td class="small text-nowrap">${esc(viejo || '—')}</td>
+        <td>${chips}</td><td class="small text-nowrap" data-order="${esc(viejo || '')}">${viejo ? C.day(viejo) : '—'}</td>
         <td><button class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-eye me-1"></i>Revisar</button></td></tr>`;
     };
-    lst.innerHTML = `<div class="dw-card p-0"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0"><thead><tr><th>Proyecto</th><th>Plataforma</th><th>PM</th><th>Estado</th><th>Qué espera decisión</th><th class="text-end">Total</th><th class="text-end">Monto</th><th>Desde</th><th></th></tr></thead>
-      <tbody>${ids.sort((a, b) => por.get(b).length - por.get(a).length).map((id) => fila(id, P.get(id))).join('')}${sinProy ? fila(0, null) : ''}</tbody></table></div></div>`;
+    lst.innerHTML = `<div class="dw-card p-0"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0"><thead><tr><th>Proyecto</th><th>Plataforma</th><th>PM</th><th>Estado</th><th>Qué espera decisión</th><th>Solicitado el</th><th></th></tr></thead>
+      <tbody>${ids.sort((a, b) => String(por.get(a).map((x) => x.fecha).filter(Boolean).sort()[0] || '9').localeCompare(String(por.get(b).map((x) => x.fecha).filter(Boolean).sort()[0] || '9'))).map((id) => fila(id, P.get(id))).join('')}${sinProy ? fila(0, null) : ''}</tbody></table></div></div>`;
     lst.querySelector('tbody').onclick = (e) => { const tr = e.target.closest('[data-pid]'); if (tr) revisar(Number(tr.dataset.pid)); };
   }
 
@@ -160,65 +152,6 @@ DW.ready.then(async (me) => {
     if (x.tipo === 'proyecto' || x.tipo === 'cierre') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}`; return; }
     const tab = { orden: 'ordenes', cambio: 'cambios', entregable: 'entregables', solicitud: 'ordenes' }[x.tipo];
     location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=${tab}`;
-  }
-
-  // ---------- órdenes internas ----------
-  async function ordenes() {
-    const { rows } = await api('/api/oficina/ordenes?limit=1000');
-    const n = (e) => rows.filter((r) => r.estado === e).length;
-    view.innerHTML = '<div data-k></div><div class="dv-g"><div class="dv-p"><h3>Órdenes por estado</h3><div class="sub">Del borrador a cerrada</div><div data-e></div></div><div class="dv-p"><h3>Presupuesto autorizado</h3><div class="sub">Órdenes aprobadas, en ejecución y completadas, por proyecto</div><div data-p></div></div></div><div data-t></div>';
-    const autorizadas = rows.filter((r) => ['aprobada', 'en_ejecucion', 'completada'].includes(r.estado));
-    V.kpis(view.querySelector('[data-k]'), [
-      { titulo: 'Pendientes de aprobación', valor: String(n('pendiente')), detalle: PM.money(rows.filter((r) => r.estado === 'pendiente').reduce((s, r) => s + r.presupuesto, 0)), icono: 'bi-hourglass-split', tono: n('pendiente') ? 'aviso' : 'ok' },
-      { titulo: 'En ejecución', valor: String(n('en_ejecucion')), detalle: `${n('aprobada')} aprobadas por iniciar`, icono: 'bi-play-circle' },
-      { titulo: 'Presupuesto autorizado', valor: PM.money(autorizadas.reduce((s, r) => s + r.presupuesto, 0)), detalle: `${autorizadas.length} órdenes`, icono: 'bi-cash-stack' },
-      { titulo: 'Cerradas', valor: String(n('completada')), detalle: `${n('rechazada')} rechazadas · ${n('anulada')} anuladas`, icono: 'bi-check2-circle', tono: 'ok' }]);
-    const est = Object.entries(PM.T_ORDEN).map(([k, [l]]) => ({ nombre: l, valor: n(k) })).filter((x) => x.valor);
-    if (est.length) V.barras(view.querySelector('[data-e]'), est, { fmt: String }); else view.querySelector('[data-e]').innerHTML = '<p class="small text-body-secondary">Sin órdenes todavía.</p>';
-    const L = await PM.lista(), porP = {};
-    autorizadas.forEach((r) => { const p = L.proyectos.find((x) => x.id === r.proyecto_id); const k = p ? p.codigo : '—'; porP[k] = (porP[k] || 0) + r.presupuesto; });
-    if (Object.keys(porP).length) V.ranking(view.querySelector('[data-p]'), Object.entries(porP).map(([nombre, valor]) => ({ nombre, valor })), { fmt: PM.money }); else view.querySelector('[data-p]').innerHTML = '<p class="small text-body-secondary">Aún no hay órdenes aprobadas.</p>';
-    await PM.tabla(view.querySelector('[data-t]'), 'ordenes', { onChanged: () => ordenes() });
-  }
-
-  // ---------- personas y roles PMO ----------
-  async function personas() {
-    const d = await api('/api/oficina/personas');
-    const porRol = {}; d.personas.forEach((p) => { porRol[p.rol] = (porRol[p.rol] || 0) + 1; });
-    view.innerHTML = `<div data-k></div><div class="dv-g"><div class="dv-p"><h3>Equipo de la PMO</h3><div class="sub">${d.puede_editar ? 'Toca una persona para asignarle su rol PMO, cargo y certificaciones' : 'Rol de cada persona en la gestión de proyectos'}</div><div data-t></div></div>
-      <div class="dv-p"><h3>Personas por rol</h3><div class="sub">Roles PMO</div><div data-r></div></div></div>
-      <div class="dv-p"><h3>Los roles de la Oficina PMO</h3><div class="sub">Quién hace qué · los marcados con <i class="bi bi-patch-check-fill text-success"></i> aprueban en la Central de aprobaciones. <a href="/staff/documentos.html#c=Oficina%20PMO">Ver la guía completa en Documentación</a></div><div class="row g-2 mt-1" data-roles></div></div>`;
-    V.kpis(view.querySelector('[data-k]'), [{ titulo: 'Personas', valor: String(d.personas.length), icono: 'bi-people' }, { titulo: 'Aprueban', valor: String(d.personas.filter((p) => p.aprobador).length), detalle: 'propietario, administradores y dirección PMO', icono: 'bi-patch-check' },
-      { titulo: 'Gerentes de proyecto', valor: String(porRol.pm || 0), icono: 'bi-person-workspace' }, { titulo: 'Certificados PMI', valor: String(d.personas.filter((p) => p.certificaciones.length).length), detalle: [...new Set(d.personas.flatMap((p) => p.certificaciones))].slice(0, 4).join(' · '), icono: 'bi-award' }]);
-    const ACCESO = { owner: 'Propietario', admin: 'Administrador', staff: 'Personal' };
-    view.querySelector('[data-t]').innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Persona</th><th>Rol PMO</th><th>Proyectos</th></tr></thead><tbody>${d.personas.map((p) => `<tr data-u="${esc(p.id)}" style="${d.puede_editar ? 'cursor:pointer' : ''}">
-      <td><b>${esc(p.name || p.email)}</b><div class="small text-body-secondary">${esc(p.cargo || p.email)} · ${ACCESO[p.role] || p.role}</div>${p.certificaciones.length ? `<div>${p.certificaciones.map((c) => `<span class="badge text-bg-light border me-1">${esc(c)}</span>`).join('')}</div>` : ''}</td>
-      <td>${p.aprobador ? '<i class="bi bi-patch-check-fill text-success me-1" title="Aprueba"></i>' : ''}${esc(d.roles[p.rol] || p.rol)}${p.rol_definido ? '' : ' <span class="small text-body-secondary">(sugerido)</span>'}</td><td>${p.proyectos}</td></tr>`).join('')}</tbody></table></div>`;
-    V.ranking(view.querySelector('[data-r]'), Object.entries(porRol).map(([k, v]) => ({ nombre: d.roles[k] || k, valor: v })), { fmt: String });
-    const DESC = { sponsor: 'Financia el proyecto y responde por sus beneficios; aprueba acta, órdenes y cierre.', comite: 'Prioriza el portafolio y decide los cambios mayores.', director_pmo: 'Lidera la PMO: metodología, gobierno e indicadores.',
-      gerente_portafolio: 'Elige y equilibra los proyectos para maximizar el valor estratégico.', gerente_programa: 'Coordina proyectos relacionados y sus beneficios.', pm: 'Logra los objetivos del proyecto: planifica, ejecuta, controla y cierra.',
-      coordinador: 'Apoya al PM: seguimiento, actas, agenda y documentos.', analista_pmo: 'Consolida indicadores, informes y tableros; revisa el uso de la metodología.', administrador_pmo: 'Mantiene herramientas, plantillas y el repositorio documental.',
-      planificador: 'Construye y actualiza el cronograma y la ruta crítica.', calidad: 'Define criterios de aceptación y revisa los entregables.', duenio_producto: 'En lo ágil, prioriza el trabajo por valor.', scrum_master: 'Facilita el método ágil y quita impedimentos.',
-      miembro_equipo: 'Ejecuta tareas y produce los entregables.', interesado: 'Afectado por el proyecto: se le informa y se gestionan sus expectativas.' };
-    view.querySelector('[data-roles]').innerHTML = Object.entries(d.roles).map(([k, l]) => `<div class="col-md-6 col-xl-4"><div class="border rounded-3 p-2 h-100"><b>${d.aprobadores.includes(k) ? '<i class="bi bi-patch-check-fill text-success me-1"></i>' : ''}${esc(l)}</b> <span class="badge text-bg-light border">${porRol[k] || 0}</span><div class="small text-body-secondary">${esc(DESC[k] || '')}</div></div></div>`).join('');
-    if (!d.puede_editar) return;
-    view.querySelector('[data-t]').addEventListener('click', (e) => {
-      const tr = e.target.closest('[data-u]'); if (!tr) return;
-      const p = d.personas.find((x) => x.id === tr.dataset.u);
-      const { el, m } = modal(`<form><div class="modal-header border-0 pb-0"><h2 class="modal-title h5">${esc(p.name || p.email)}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body">
-        <label class="form-label">Rol PMO</label><select class="form-select mb-1" name="rol">${Object.entries(d.roles).map(([k, l]) => `<option value="${k}" ${p.rol === k ? 'selected' : ''}>${esc(l)}${d.aprobadores.includes(k) ? ' · aprueba' : ''}</option>`).join('')}</select>
-        <div class="small text-body-secondary mb-3" data-desc></div>
-        <div class="row g-2"><div class="col-md-6"><label class="form-label">Cargo</label><input class="form-control" name="cargo" value="${esc(p.cargo || '')}" maxlength="120"></div><div class="col-md-6"><label class="form-label">Área</label><input class="form-control" name="area" value="${esc(p.area || '')}" maxlength="120"></div></div>
-        <label class="form-label mt-3">Certificaciones</label><div class="d-flex flex-wrap gap-2">${d.certificaciones.map((c) => `<label class="form-check form-check-inline small me-0"><input class="form-check-input" type="checkbox" name="cert" value="${esc(c)}" ${p.certificaciones.includes(c) ? 'checked' : ''}> ${esc(c)}</label>`).join('')}</div>
-        <div class="small text-body-secondary mt-2">El acceso a la app (propietario, administrador o personal) se cambia en Equipo.</div><div class="small text-danger mt-2" data-err></div></div>
-        <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div></form>`);
-      const f = el.querySelector('form'), desc = () => { el.querySelector('[data-desc]').textContent = DESC[f.rol.value] || ''; }; desc(); f.rol.onchange = desc;
-      f.onsubmit = async (ev) => {
-        ev.preventDefault();
-        try { await api(`/api/oficina/personas/${encodeURIComponent(p.id)}`, { method: 'PUT', body: { rol: f.rol.value, cargo: f.cargo.value, area: f.area.value, certificaciones: [...f.querySelectorAll('[name=cert]:checked')].map((c) => c.value) } }); m.hide(); toast('Rol guardado'); personas(); }
-        catch (x) { el.querySelector('[data-err]').textContent = x.message; }
-      };
-    });
   }
 
   // ---------- tipo de PMO ----------

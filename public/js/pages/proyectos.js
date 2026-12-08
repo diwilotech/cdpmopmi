@@ -52,7 +52,7 @@ DW.ready.then(async (me) => {
     pintar();
   }
 
-  const iniciales = (n) => String(n || '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('') || '?';
+  const iniciales = (n) => { const w = String(n || '').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return !w.length ? '???' : w.length >= 3 ? w[0][0] + w[1][0] + w[2][0] : w.length === 2 ? (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X') : w[0].slice(0, 3).padEnd(3, 'X'); };
   const grupoDe = (e) => (ACTIVOS.includes(e) ? 'activos' : e);
   function pintar() {
     sessionStorage.setItem('pm_filtros', JSON.stringify(f));
@@ -69,7 +69,7 @@ DW.ready.then(async (me) => {
       <tbody>${rows.map((r) => `<tr data-id="${r.id}">
         <td class="small text-nowrap" data-order="${esc(r.creado || '')}">${esc(r.creado ? C.day(r.creado.slice(0, 10)) : '—')}</td><td>${r.anio || '—'}</td>
         <td><a href="#p=${r.id}" class="fw-semibold text-decoration-none" data-ir>${esc(r.nombre)}</a></td><td class="small">${esc(r.codigo)}</td>
-        <td>${esc(r.plataforma || '—')}</td><td class="text-nowrap" data-order="${esc(r.pms.map((p) => p.nombre).join(', '))}">${r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(iniciales(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>'}</td>
+        <td>${esc(r.plataforma || '—')}</td><td class="text-nowrap" data-order="${esc(r.pms.map((p) => p.nombre).join(', '))}">${r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || iniciales(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>'}</td>
         <td data-order="${esc(datos.estados[r.estado_flujo])}"><span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(datos.estados[r.estado_flujo])}</span></td>
         <td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-success" data-progreso title="Ver progreso del proyecto" aria-label="Progreso"><i class="bi bi-bar-chart-line"></i></button> <button class="btn btn-sm btn-outline-secondary" data-ir title="Ir al proyecto" aria-label="Ir al proyecto"><i class="bi bi-box-arrow-up-right"></i></button></td></tr>`).join('')}</tbody></table></div></div>`;
     host.querySelector('tbody').addEventListener('click', async (e) => {

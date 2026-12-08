@@ -13,8 +13,8 @@
   const barra = (v, color = 'var(--dw-p)') => `<div class="progress" style="height:7px;min-width:70px" role="progressbar" aria-valuenow="${v ?? 0}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:${Math.min(100, v ?? 0)}%;background:${color}"></div></div>`;
   const pct = (v) => (v == null ? '—' : `${v}%`);
   const tono = (v) => (v == null ? '' : v >= 90 ? 'text-success' : v >= 70 ? 'text-warning-emphasis' : 'text-danger');
-  const ini = (n) => String(n || '').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
-  const pms = (r) => (r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(ini(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>');
+  const ini = (n) => { const w = String(n || '').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return !w.length ? '???' : w.length >= 3 ? w[0][0] + w[1][0] + w[2][0] : w.length === 2 ? (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X') : w[0].slice(0, 3).padEnd(3, 'X'); };
+  const pms = (r) => (r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || ini(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>');
   const proy = (r) => `<a href="/staff/proyectos.html#p=${r.id}" class="text-decoration-none"><b>${esc(r.codigo)}</b></a> <span class="small">${esc(r.nombre)}</span>`;
   // Un proyecto cuenta en un año si ese año está entre su inicio y su fin (o es su año)
   const enAnio = (r, a) => { if (!a) return true; const y = Number(a), i = Number(String(r.fecha_inicio || '').slice(0, 4)) || r.anio, fn = Number(String(r.fecha_fin || '').slice(0, 4)) || i; return i ? i <= y && y <= fn : r.anio === y; };
@@ -76,11 +76,11 @@
       const grupos = new Map();
       for (const r of rs) for (const p of (r.pms.length ? r.pms : [{ id: '', nombre: 'Sin PM' }])) {
         if (f.pm && p.id !== f.pm) continue;
-        if (!grupos.has(p.id)) grupos.set(p.id, { nombre: p.nombre, rows: [] });
+        if (!grupos.has(p.id)) grupos.set(p.id, { nombre: p.nombre, iniciales: p.iniciales, rows: [] });
         grupos.get(p.id).rows.push(r);
       }
       return [...grupos.entries()].sort((a, b) => (a[0] === '' ? 1 : 0) - (b[0] === '' ? 1 : 0) || b[1].rows.length - a[1].rows.length).map(([id, gr]) => `<div class="dw-card p-0 mb-3">
-        <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom"><span class="badge rounded-pill ${id ? 'text-bg-primary' : 'text-bg-danger'}" style="min-width:38px">${esc(id ? ini(gr.nombre) : '—')}</span>
+        <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-2 border-bottom"><span class="badge rounded-pill ${id ? 'text-bg-primary' : 'text-bg-danger'}" style="min-width:38px">${esc(id ? gr.iniciales || ini(gr.nombre) : '—')}</span>
           <b>${esc(gr.nombre)}</b><span class="small text-body-secondary">${gr.rows.length} proyecto(s)</span><span class="small ms-auto">${resumen(gr.rows)}</span></div>
         <div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr>${cab.map((x) => `<th${x.startsWith('>') ? ' class="text-end"' : ''}>${x.replace(/^>/, '')}</th>`).join('')}</tr></thead>
         <tbody>${gr.rows.map((r) => fila(r, id)).join('')}</tbody></table></div></div>`).join('');
@@ -96,7 +96,7 @@
         const personas = new Map();
         for (const x of ej.equipo.filter((y) => ids.has(y.proyecto_id))) {
           const k = x.tipo === 'pm' ? `pm:${x.user_id}` : `r:${(x.correo || x.nombre).toLowerCase().trim()}`;
-          if (!personas.has(k)) personas.set(k, { nombre: x.nombre, tipo: x.tipo, roles: new Set(), asig: [] });
+          if (!personas.has(k)) personas.set(k, { nombre: x.nombre, iniciales: x.iniciales, tipo: x.tipo, roles: new Set(), asig: [] });
           const pe = personas.get(k); if (x.rol) pe.roles.add(x.rol); pe.asig.push(x);
         }
         const y = Number(anio), y0 = `${y}-01-01`, y1 = `${y}-12-31`;
@@ -109,7 +109,7 @@
         gt.textContent = `Equipo ${anio}`; gs.textContent = `${lista.length} persona(s) · ${lista.filter((p) => p.tipo === 'pm').length} PM · ${lista.filter((p) => p.tipo === 'externo').length} externos · ${lista.filter((p) => p.tipo === 'proveedor').length} proveedores`;
         const cuenta = Object.keys(TIPO).map((k) => lista.filter((p) => p.tipo === k).length);
         V.barras(g, { etiquetas: Object.values(TIPO).map(([l]) => l), series: [{ nombre: 'Personas', datos: cuenta }], fmt: String });
-        t.innerHTML = tabla(['', 'Persona', 'Tipo', 'Rol', 'Proyectos', `Asignación ${anio} (Ene → Dic)`], lista.map((pe) => `<tr><td><span class="badge rounded-pill text-bg-${TIPO[pe.tipo][1]}" style="min-width:38px">${esc(ini(pe.nombre))}</span></td><td>${esc(pe.nombre)}</td>
+        t.innerHTML = tabla(['', 'Persona', 'Tipo', 'Rol', 'Proyectos', `Asignación ${anio} (Ene → Dic)`], lista.map((pe) => `<tr><td><span class="badge rounded-pill text-bg-${TIPO[pe.tipo][1]}" style="min-width:38px">${esc(pe.iniciales || ini(pe.nombre))}</span></td><td>${esc(pe.nombre)}</td>
           <td><span class="badge text-bg-${TIPO[pe.tipo][1]} bg-opacity-75">${TIPO[pe.tipo][0]}</span></td><td class="small">${esc([...pe.roles].join(', ') || '—')}</td>
           <td class="small">${[...new Set(pe.del.map((a) => a.proyecto_id))].map((id) => `<a href="/staff/proyectos.html#p=${id}" class="badge text-bg-light border text-decoration-none">${esc(P.get(id)?.codigo || '')}</a>`).join(' ')}</td><td>${linea(pe)}</td></tr>`));
         return;

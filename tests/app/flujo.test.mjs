@@ -67,6 +67,12 @@ export default async function ({ check, newBusiness, newMember }) {
   const cfg = await A.app('/api/oficina/config', { method: 'PUT', body: { tipo: 'control', alcance: 'empresarial', docs_modo: 'externo', docs_proveedor: 'drive', docs_raiz: 'https://drive.google.com/drive/folders/x' } });
   check('Documentos externos: la PMO elige Drive y la app lo sabe; enlace no https no pasa', cfg.status === 200 && (await PMx.app('/api/pmo/todo')).data.docs.modo === 'externo'
     && (await A.app('/api/oficina/config', { method: 'PUT', body: { tipo: 'control', alcance: 'empresarial', docs_modo: 'externo', docs_raiz: 'ftp://x' } })).status === 400);
+  const pi = await A.app(`/api/oficina/personas/${yoPM}`, { method: 'PUT', body: { rol: 'pm', iniciales: 'jdb' } });
+  const yoA = (await A.app('/api/me')).data.user.id;
+  check('Iniciales: 3 letras, únicas y salen en el listado de proyectos', pi.status === 200
+    && (await A.app(`/api/oficina/personas/${yoA}`, { method: 'PUT', body: { rol: 'director_pmo', iniciales: 'JDB' } })).status === 409
+    && (await A.app(`/api/oficina/personas/${yoA}`, { method: 'PUT', body: { rol: 'director_pmo', iniciales: 'AB' } })).status === 400
+    && (await A.app('/api/proyectos/listado')).data.rows.find((x) => x.id === p).pms.some((x) => x.iniciales === 'JDB'));
   check('Aprobaciones: el documento pendiente se lee y B no lo ve', (await B.app('/api/oficina/documento/999999')).status === 404);
   const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
   check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));

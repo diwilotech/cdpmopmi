@@ -13,7 +13,7 @@
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { hija, historial, exigirEditar, esManager, puedeAprobar, rolPmo, anotarDecision, ROLES_PMO, APROBADORES } from '../lib/pmo.js';
+import { hija, historial, exigirEditar, esManager, puedeAprobar, rolPmo, anotarDecision, ROLES_PMO, APROBADORES, iniciales3 } from '../lib/pmo.js';
 import { decidir, pendientes, TIPOS_APROBACION, histOrden, ordenNombre, ESTADO_OI } from '../lib/aprobar.js';
 
 const MOD = 'oficina';
@@ -138,11 +138,11 @@ export function routes(r) {
 
   // ---------- personas y roles PMO ----------
   r.get('/api/oficina/personas', `tenant:${MOD}`, async (c) => {
-    const filas = await all(c.env, `SELECT u.id, u.name, u.email, m.role, x.rol, x.cargo, x.area, x.certificaciones,
+    const filas = await all(c.env, `SELECT u.id, u.name, u.email, m.role, x.rol, x.cargo, x.area, x.certificaciones, x.iniciales,
         (SELECT COUNT(*) FROM pm_proyecto_pms k JOIN pm_proyectos p ON p.id = k.proyecto_id AND p.business_id = k.business_id WHERE k.business_id = m.business_id AND k.user_id = u.id AND p.estado NOT IN ('cerrado','cancelado')) AS proyectos
       FROM memberships m JOIN users u ON u.id = m.user_id LEFT JOIN pm_miembros x ON x.business_id = m.business_id AND x.user_id = m.user_id
       WHERE m.business_id = ? ORDER BY u.name, u.email`, c.businessId);
-    return json({ personas: filas.map((p) => ({ ...p, rol: p.rol || (p.role === 'owner' ? 'director_pmo' : p.proyectos ? 'pm' : 'miembro_equipo'), rol_definido: !!p.rol,
+    return json({ personas: filas.map((p) => ({ ...p, iniciales: p.iniciales || iniciales3(p.name || p.email), iniciales_definidas: !!p.iniciales, rol: p.rol || (p.role === 'owner' ? 'director_pmo' : p.proyectos ? 'pm' : 'miembro_equipo'), rol_definido: !!p.rol,
       certificaciones: (() => { try { return JSON.parse(p.certificaciones || '[]'); } catch { return []; } })(), aprobador: ['owner', 'admin'].includes(p.role) || APROBADORES.includes(p.rol) })),
     roles: ROLES_PMO, aprobadores: APROBADORES, certificaciones: CERTIFICACIONES, puede_editar: esManager(c) && !c.readOnly });
   });
@@ -152,10 +152,18 @@ export function routes(r) {
     if (!m) throw new HttpError(404, 'Esa persona no está en el equipo');
     const b = await readJson(c.req);
     if (!ROLES_PMO[b.rol]) throw new HttpError(400, 'Rol PMO no válido');
+    // Iniciales: 3 letras, únicas en el negocio
+    let ini = null;
+    if (b.iniciales != null && String(b.iniciales).trim()) {
+      ini = String(b.iniciales).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (ini.length !== 3) throw new HttpError(400, 'Las iniciales son 3 letras');
+      const otro = await one(c.env, 'SELECT user_id FROM pm_miembros WHERE business_id = ? AND iniciales = ? AND user_id <> ?', c.businessId, ini, uid);
+      if (otro) throw new HttpError(409, `Las iniciales ${ini} ya son de otra persona`);
+    }
     const certs = Array.isArray(b.certificaciones) ? [...new Set(b.certificaciones.map((x) => String(x).trim().slice(0, 40)).filter(Boolean))].slice(0, 20) : [];
-    await c.env.DB.prepare(`INSERT INTO pm_miembros (business_id, user_id, rol, cargo, area, certificaciones, updated_at) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT (business_id, user_id) DO UPDATE SET rol = excluded.rol, cargo = excluded.cargo, area = excluded.area, certificaciones = excluded.certificaciones, updated_at = excluded.updated_at`)
-      .bind(c.businessId, uid, b.rol, String(b.cargo || '').trim().slice(0, 120) || null, String(b.area || '').trim().slice(0, 120) || null, JSON.stringify(certs), Date.now()).run();
+    await c.env.DB.prepare(`INSERT INTO pm_miembros (business_id, user_id, rol, cargo, area, certificaciones, iniciales, updated_at) VALUES (?,?,?,?,?,?,?,?)
+      ON CONFLICT (business_id, user_id) DO UPDATE SET rol = excluded.rol, cargo = excluded.cargo, area = excluded.area, certificaciones = excluded.certificaciones, iniciales = excluded.iniciales, updated_at = excluded.updated_at`)
+      .bind(c.businessId, uid, b.rol, String(b.cargo || '').trim().slice(0, 120) || null, String(b.area || '').trim().slice(0, 120) || null, JSON.stringify(certs), ini, Date.now()).run();
     await audit(c, `Asignó el rol PMO «${ROLES_PMO[b.rol]}» a ${m.name || m.email}`, { modulo: MOD });
     return json({ ok: true });
   });

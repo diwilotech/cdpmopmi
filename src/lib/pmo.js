@@ -385,3 +385,14 @@ export async function puntajesAuto(env, businessId, proys, ind) {
   }
   return out;
 }
+
+// Iniciales de 3 letras: las guardadas en Equipo (pm_miembros.iniciales) o, si no hay, de su nombre
+//   «Isabella Posada Uribe» → IPU · «Felipe Mejía» → FME · «Ana» → ANA
+export function iniciales3(nombre) {
+  const w = String(nombre || '').split('@')[0].normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  if (!w.length) return '???';
+  if (w.length >= 3) return w[0][0] + w[1][0] + w[2][0];
+  if (w.length === 2) return (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X');
+  return w[0].slice(0, 3).padEnd(3, 'X');
+}
+export const INICIALES_SQL = '(SELECT iniciales FROM pm_miembros mm WHERE mm.business_id = ? AND mm.user_id = u.id)';
