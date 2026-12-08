@@ -206,6 +206,9 @@ export async function indicadores(env, businessId, soloId = null) {
       bac: Math.round(bac), pv: Math.round(pv), ev: Math.round(ev), ac: Math.round(ac),
       spi: spi == null ? null : Math.round(spi * 100) / 100, cpi: cpi == null ? null : Math.round(cpi * 100) / 100,
       eac: cpi ? Math.round(bac / cpi) : Math.round(bac), metodo: metodo == null ? null : Math.round(metodo * 100),
+      // Desempeño como en el original: % de método, costo y tiempo, y el global (promedio de los tres)
+      p_metodo: metodo == null ? null : Math.round(Math.min(1, metodo) * 100), p_costo: Math.round(sCosto), p_tiempo: Math.round(sTiempo),
+      p_global: Math.round(((metodo == null ? sMetodo : Math.min(1, metodo) * 100) + sCosto + sTiempo) / 3),
       entregables: es.length, aprobados: aprob,
       salud: activo ? salud : null, semaforo: !activo ? 'gris' : salud >= 90 ? 'verde' : salud >= 70 ? 'amarillo' : 'rojo',
       riesgos_abiertos: rs.filter((x) => x.estado !== 'cerrado').length, riesgos_altos: riesgosAltos,
@@ -247,8 +250,8 @@ export function prioridad(criterios, puntajes) {
 export const CATALOGO_INICIAL = [
   ['plataforma', 'Operaciones'], ['plataforma', 'Tecnología'], ['plataforma', 'Comercial'],
   ['area', 'Ingeniería'], ['area', 'Finanzas'], ['area', 'Talento humano'],
-  ['tipo_inversion', 'Crecimiento', 'Amplía capacidad o mercado'], ['tipo_inversion', 'Sostenimiento', 'Mantiene la operación'],
-  ['tipo_inversion', 'Cumplimiento', 'Normativo o legal'], ['tipo_inversion', 'Mejora', 'Eficiencia y productividad'],
+  ['tipo_inversion', 'Productividad o mejora', 'Eficiencia y productividad'], ['tipo_inversion', 'Inversión radical', 'Nuevo negocio, producto o tecnología'],
+  ['tipo_inversion', 'Capacidad vs. demanda', 'Amplía capacidad para atender la demanda'], ['tipo_inversion', 'Sostenimiento de negocio', 'Mantiene la operación'],
   ['categoria_riesgo', 'Técnico'], ['categoria_riesgo', 'Financiero'], ['categoria_riesgo', 'Cronograma'],
   ['categoria_riesgo', 'Proveedores'], ['categoria_riesgo', 'Legal y regulatorio'], ['categoria_riesgo', 'Personas'],
   ['criterio', 'Alineación estratégica', null, 30], ['criterio', 'Retorno financiero', null, 25], ['criterio', 'Urgencia', null, 15],

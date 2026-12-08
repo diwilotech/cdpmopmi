@@ -222,13 +222,19 @@ export function routes(r) {
       return { id: p.id, codigo: p.codigo, nombre: p.nombre, creado, anio: Number(String(p.fecha_inicio || creado || '').slice(0, 4)) || null,
         plataforma_id: p.plataforma_id, plataforma: nom.get(p.plataforma_id) || null, tipo_inversion: nom.get(p.tipo_inversion_id) || null, distribucion: p.distribucion,
         pms: pms.get(p.id) || [], estado_flujo: estadoFlujo(p), estado: p.estado, editable: !ed || ed.has(p.id), presupuesto: p.presupuesto,
-        avance: i.avance_real ?? null, salud: i.salud ?? null, semaforo: i.semaforo ?? null };
+        avance: i.avance_real ?? null, salud: i.salud ?? null, semaforo: i.semaforo ?? null,
+        metodo: i.p_metodo ?? null, costo: i.p_costo ?? null, tiempo: i.p_tiempo ?? null, global: i.p_global ?? null, bac: i.bac ?? 0, ac: i.ac ?? 0 };
     });
     const personas = new Map(); for (const r of rows) for (const x of r.pms) personas.set(x.id, x.nombre);
     return json({ rows, estados: Object.fromEntries(Object.entries(ESTADOS_FLUJO).map(([k, v]) => [k, v.label])),
       filtros: { pms: [...personas].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre)), plataformas: cat.filter((x) => x.tipo === 'plataforma').map((x) => ({ id: x.id, nombre: x.nombre })),
         anios: [...new Set(rows.map((r) => r.anio).filter(Boolean))].sort((a, b) => b - a) },
       puede_aprobar: await puedeAprobar(c) });
+  });
+  // Flujo de caja de todos los proyectos por mes y tipo de inversión (CAPEX, GCAPEX, OPEX) para Estadísticas → Costos
+  r.get('/api/proyectos/flujo-caja', `tenant:${MOD}`, async (c) => {
+    const rows = await all(c.env, "SELECT proyecto_id, mes, COALESCE(tipo, 'capex') tipo, SUM(presupuesto) presupuesto, SUM(ejecutado) ejecutado FROM pm_costos WHERE business_id = ? GROUP BY proyecto_id, mes, COALESCE(tipo, 'capex') ORDER BY mes", c.businessId);
+    return json({ rows });
   });
   // Cambiar el estado como en el original (Borrador → Ideación → Factibilidad → Desarrollo → Escalamiento → Cierre · Pausa · Cancelado · Terminado)
   r.put('/api/proyectos/:id/estado', `tenant:${MOD}`, async (c) => {

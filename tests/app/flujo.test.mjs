@@ -43,6 +43,11 @@ export default async function ({ check, newBusiness, newMember }) {
   const h = (await PMx.app(`/api/oficina/ordenes/${o}/historial`)).data.rows;
   check('Órdenes internas: queda el historial de creación', h.length === 1 && /Borrador/.test(h[0].accion));
 
+  const lst = (await A.app('/api/proyectos/listado')).data.rows.find((x) => x.id === p);
+  check('Estadísticas: cada proyecto trae método, costo, tiempo y global', ['metodo', 'costo', 'tiempo', 'global'].every((k) => k in lst) && lst.metodo === 80);
+  check('Estadísticas: flujo de caja por mes y tipo, sin ver otros negocios', (await A.app('/api/proyectos/flujo-caja')).data.rows.some((x) => x.proyecto_id === p && x.tipo === 'gcapex') && (await B.app('/api/proyectos/flujo-caja')).data.rows.length === 0);
+  const cat = (await A.app('/api/pmo/todo')).data;
+  check('Catálogo: los tipos de inversión son los del original', ['Productividad o mejora', 'Inversión radical', 'Capacidad vs. demanda', 'Sostenimiento de negocio'].every((n) => cat.tipo_inversion.some((x) => x.nombre === n)));
   const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
   check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));
 }
