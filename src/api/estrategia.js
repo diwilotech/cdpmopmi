@@ -1,11 +1,13 @@
-// 1. Dirección estratégica: objetivos, portafolios, programas y priorización de proyectos.
+// 1. Dirección: objetivos estratégicos → portafolios (las plataformas/empresas, pm_catalogos tipo plataforma con objetivo_id)
+//    → proyectos repartidos por estrategia (Transformar · Fortalecer · Crecer) y tipo de inversión; priorización.
+//    pm_portafolios (portafolios/programas libres) sigue en la API pero ya no se muestra.
 //   CRUD /api/estrategia/objetivos · /api/estrategia/portafolios (crear y editar: propietario o admin)
 //   GET  /api/estrategia/tablero            objetivos con sus proyectos, portafolios con presupuesto, ranking de priorización
 //   PUT  /api/estrategia/priorizar/:id      { puntajes: { criterio_id: 0..5 } } → puntaje ponderado del proyecto
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { ACTIVOS, parse, prioridad, indicadores, historial } from '../lib/pmo.js';
+import { ACTIVOS, parse, prioridad, indicadores, historial, asegurarCatalogo } from '../lib/pmo.js';
 
 const MOD = 'estrategia';
 
@@ -27,11 +29,12 @@ export function routes(r) {
   crud(r, { base: '/api/estrategia', modulo: MOD, entities: ENTITIES });
 
   r.get('/api/estrategia/tablero', `tenant:${MOD}`, async (c) => {
+    await asegurarCatalogo(c.env, c.businessId);
     const [objs, ports, proys, crit, ind] = await Promise.all([
       all(c.env, 'SELECT * FROM pm_objetivos WHERE business_id = ? ORDER BY nombre', c.businessId),
       all(c.env, 'SELECT * FROM pm_portafolios WHERE business_id = ? ORDER BY tipo, nombre', c.businessId),
-      all(c.env, 'SELECT id, codigo, nombre, estado, objetivo_id, portafolio_id, programa_id, presupuesto, puntajes, prioridad FROM pm_proyectos WHERE business_id = ?', c.businessId),
-      all(c.env, "SELECT id, nombre, peso, activo FROM pm_catalogos WHERE business_id = ? AND tipo = 'criterio' ORDER BY orden", c.businessId),
+      all(c.env, 'SELECT id, codigo, nombre, estado, objetivo_id, portafolio_id, programa_id, plataforma_id, tipo_inversion_id, distribucion, presupuesto, puntajes, prioridad FROM pm_proyectos WHERE business_id = ?', c.businessId),
+      all(c.env, "SELECT id, tipo, nombre, detalle, color, peso, activo, objetivo_id FROM pm_catalogos WHERE business_id = ? AND tipo IN ('criterio','plataforma','tipo_inversion') ORDER BY orden, nombre", c.businessId),
       indicadores(c.env, c.businessId),
     ]);
     const I = (p) => ind.get(p.id) || {};
@@ -39,10 +42,10 @@ export function routes(r) {
     const de = (f) => vivos.filter(f);
     const prom = (arr) => { const v = arr.map((p) => I(p).avance_real).filter((x) => x != null); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
     return json({
-      criterios: crit,
+      criterios: crit.filter((x) => x.tipo === 'criterio'), plataformas: crit.filter((x) => x.tipo === 'plataforma'), tipos_inversion: crit.filter((x) => x.tipo === 'tipo_inversion'),
       objetivos: objs.map((o) => { const ps = de((p) => p.objetivo_id === o.id); return { ...o, proyectos: ps.length, activos: ps.filter((p) => ACTIVOS.includes(p.estado)).length, presupuesto: ps.reduce((s, p) => s + (I(p).bac || 0), 0), avance_proyectos: prom(ps) }; }),
       portafolios: ports.map((x) => { const ps = de((p) => p.portafolio_id === x.id || p.programa_id === x.id); return { ...x, proyectos: ps.length, comprometido: ps.reduce((s, p) => s + (I(p).bac || 0), 0), ejecutado: ps.reduce((s, p) => s + (I(p).ac || 0), 0), avance_proyectos: prom(ps), salud: (() => { const v = ps.map((p) => I(p).salud).filter((y) => y != null); return v.length ? Math.round(v.reduce((s, y) => s + y, 0) / v.length) : null; })() }; }),
-      ranking: vivos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, presupuesto: I(p).bac, objetivo_id: p.objetivo_id, portafolio_id: p.portafolio_id, programa_id: p.programa_id, avance: I(p).avance_real ?? null, salud: I(p).salud ?? null, prioridad: p.prioridad, puntajes: parse(p.puntajes, {}) }))
+      ranking: vivos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, presupuesto: I(p).bac, objetivo_id: p.objetivo_id, portafolio_id: p.portafolio_id, programa_id: p.programa_id, plataforma_id: p.plataforma_id, tipo_inversion_id: p.tipo_inversion_id, distribucion: p.distribucion, avance: I(p).avance_real ?? null, salud: I(p).salud ?? null, prioridad: p.prioridad, puntajes: parse(p.puntajes, {}) }))
         .sort((a, b) => (b.prioridad ?? -1) - (a.prioridad ?? -1)),
       sin_objetivo: de((p) => !p.objetivo_id && p.estado !== 'cerrado').length,
     });

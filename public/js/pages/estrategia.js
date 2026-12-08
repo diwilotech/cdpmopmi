@@ -1,5 +1,6 @@
-// 1. Dirección estratégica en una sola pantalla, de arriba abajo:
-//   Objetivos estratégicos → Portafolios (y dentro sus programas, y dentro sus proyectos) → Priorización ponderada.
+// 1. Dirección en una sola pantalla, de arriba abajo:
+//   Objetivos estratégicos → sus portafolios (las plataformas o empresas) → proyectos por estrategia (Transformar · Fortalecer · Crecer)
+//   y tipo de inversión · Tipos de inversión · Priorización ponderada · Configuración de la PMO (metodología, criterios, áreas, riesgos).
 DW.ready.then(async (me) => {
   if (!me.pageAllowed) return;
   const { api, esc, toast } = window.App;
@@ -45,75 +46,82 @@ DW.ready.then(async (me) => {
     const body = { ...out, avance: Number(out.avance) || 0 };
     await guardar(() => api(o ? `/api/estrategia/objetivos/${o.id}` : '/api/estrategia/objetivos', { method: o ? 'PATCH' : 'POST', body }), 'Objetivo guardado');
   }
-  async function formPortafolio(x, { tipo = 'portafolio', padre = null } = {}) {
-    const esProg = (x?.tipo || tipo) === 'programa';
-    const ports = t.portafolios.filter((p) => p.tipo === 'portafolio' && p.id !== x?.id);
-    const out = await C.form({ title: x ? `Editar ${esProg ? 'programa' : 'portafolio'}` : esProg ? 'Nuevo programa' : 'Nuevo portafolio',
-      values: x ? { ...x, padre_id: x.padre_id ?? '', objetivo_id: x.objetivo_id ?? '' } : { padre_id: padre ?? '', estado: 'activo' },
-      onDelete: x ? () => api(`/api/estrategia/portafolios/${x.id}`, { method: 'DELETE' }) : undefined,
-      fields: [{ k: 'nombre', label: 'Nombre', required: true },
-        ...(esProg ? [{ k: 'padre_id', label: 'Portafolio al que pertenece', type: 'select', options: [['', '— Sin portafolio —'], ...ports.map((p) => [p.id, p.nombre])] }] : []),
-        { k: 'objetivo_id', label: 'Objetivo estratégico', type: 'select', options: [['', '—'], ...t.objetivos.map((o) => [o.id, o.nombre])] },
-        { k: 'responsable', label: 'Responsable' }, { k: 'presupuesto', label: 'Presupuesto asignado', type: 'money' },
-        { k: 'estado', label: 'Estado', type: 'select', options: [['activo', 'Activo'], ['cerrado', 'Cerrado']] }, { k: 'descripcion', label: 'Descripción', type: 'long' }] });
-    if (out === 'deleted') { toast('Borrado'); return pintar(); }
+  const ESTR = [['Transformar', '#556B2F'], ['Fortalecer', '#64748b'], ['Crecer', '#16a34a']];
+  async function formPlataforma(x, objetivo = null) {
+    const out = await C.form({ title: x ? 'Editar portafolio' : 'Nuevo portafolio (plataforma o empresa)',
+      values: x ? { ...x, objetivo_id: x.objetivo_id ?? '', color: x.color || '' } : { objetivo_id: objetivo ?? '', activo: true },
+      onDelete: x ? () => api(`/api/pmo/catalogos/${x.id}`, { method: 'DELETE' }) : undefined,
+      fields: [{ k: 'nombre', label: 'Nombre (empresa o plataforma)', required: true },
+        { k: 'objetivo_id', label: 'Objetivo estratégico', type: 'select', options: [['', '— Sin objetivo —'], ...t.objetivos.map((o) => [o.id, o.nombre])] },
+        { k: 'color', label: 'Color (#rrggbb)', placeholder: '#0047AB' }, { k: 'activo', label: 'Activo', type: 'bool', check: 'En uso', default: true },
+        { k: 'detalle', label: 'Descripción', type: 'long' }] });
+    if (out === 'deleted') { toast('Portafolio borrado'); return pintar(); }
     if (!out) return;
-    const body = { ...out, tipo: x?.tipo || tipo, padre_id: esProg && out.padre_id ? Number(out.padre_id) : null, objetivo_id: out.objetivo_id ? Number(out.objetivo_id) : null, presupuesto: Number(out.presupuesto) || 0 };
-    await guardar(() => api(x ? `/api/estrategia/portafolios/${x.id}` : '/api/estrategia/portafolios', { method: x ? 'PATCH' : 'POST', body }), esProg ? 'Programa guardado' : 'Portafolio guardado');
+    const body = { ...out, tipo: 'plataforma', objetivo_id: out.objetivo_id ? Number(out.objetivo_id) : null, color: out.color || null };
+    await guardar(() => api(x ? `/api/pmo/catalogos/${x.id}` : '/api/pmo/catalogos', { method: x ? 'PATCH' : 'POST', body }), 'Portafolio guardado').then(() => PM.todo(true));
+  }
+  async function formTipo(x) {
+    const out = await C.form({ title: x ? 'Editar tipo de inversión' : 'Nuevo tipo de inversión', values: x || { activo: true },
+      onDelete: x ? () => api(`/api/pmo/catalogos/${x.id}`, { method: 'DELETE' }) : undefined,
+      fields: [{ k: 'nombre', label: 'Tipo de inversión', required: true }, { k: 'activo', label: 'Activo', type: 'bool', check: 'En uso', default: true }, { k: 'detalle', label: 'Descripción', type: 'long' }] });
+    if (out === 'deleted') { toast('Tipo borrado'); return pintar(); }
+    if (!out) return;
+    await guardar(() => api(x ? `/api/pmo/catalogos/${x.id}` : '/api/pmo/catalogos', { method: x ? 'PATCH' : 'POST', body: { ...out, tipo: 'tipo_inversion' } }), 'Tipo guardado').then(() => PM.todo(true));
   }
 
   async function pintar() {
     if (!t) { view.innerHTML = '<div data-sk></div>'; V?.esqueleto(view.querySelector('[data-sk]'), 3); }
     t = await api('/api/estrategia/tablero');
-    const proys = t.ranking;
-    const objN = new Map(t.objetivos.map((o) => [o.id, o.nombre]));
-    const ports = t.portafolios.filter((p) => p.tipo === 'portafolio');
-    const progs = t.portafolios.filter((p) => p.tipo === 'programa');
-    const resumen = (x) => `<div class="pe-mini">${x.proyectos} proyecto(s) · avance ${PM.pct(x.avance_proyectos)} · salud ${x.salud != null ? `${x.salud}%` : '—'}</div>${C.meter(x.ejecutado, x.comprometido || x.presupuesto)}<div class="pe-mini mt-1">Ejecutado ${PM.money(x.ejecutado)} de ${PM.money(x.comprometido || x.presupuesto)}</div>`;
-    const btnEd = (attr) => (RO ? '' : `<button class="btn btn-sm btn-link p-0 ms-auto" ${attr} title="Editar" aria-label="Editar"><i class="bi bi-pencil"></i></button>`);
-    const programa = (g) => {
-      const ps = proys.filter((p) => p.programa_id === g.id);
-      return `<div class="pe-prog"><div class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-diagram-3 text-primary"></i><h4>${esc(g.nombre)}</h4>${btnEd(`data-ep="${g.id}"`)}</div>
-        ${g.responsable ? `<div class="pe-mini mb-1">Responsable: ${esc(g.responsable)}</div>` : ''}${resumen(g)}
-        <div class="mt-2">${ps.map(proyLink).join('') || '<div class="pe-mini">Sin proyectos. Asígnalos desde «Editar proyecto».</div>'}</div></div>`;
-    };
-    const sueltosDe = (pid) => proys.filter((p) => p.portafolio_id === pid && !progs.some((g) => g.id === p.programa_id));
+    const proys = t.ranking, tipos = t.tipos_inversion, plats = t.plataformas;
+    const btnEd = (attr) => (RO ? '' : `<button class="btn btn-sm btn-link p-0" ${attr} title="Editar" aria-label="Editar"><i class="bi bi-pencil"></i></button>`);
+    const prom = (xs) => { const v = xs.map((p) => p.salud).filter((x) => x != null); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
+    // Un portafolio: sus proyectos repartidos por estrategia y, dentro, por tipo de inversión
     const portafolio = (x) => {
-      const hijos = progs.filter((g) => g.padre_id === x.id), sueltos = sueltosDe(x.id);
-      return `<div class="pe-port"><div class="top"><i class="bi bi-collection ic"></i><div class="flex-grow-1"><div class="d-flex align-items-center gap-2"><h3 class="h6 mb-0">${esc(x.nombre)}</h3><span class="badge text-bg-light">Portafolio</span>${x.estado === 'cerrado' ? '<span class="badge text-bg-secondary">Cerrado</span>' : ''}${btnEd(`data-ep="${x.id}"`)}</div>
-          <div class="pe-mini">${x.objetivo_id ? `<i class="bi bi-bullseye me-1"></i>${esc(objN.get(x.objetivo_id) || '')} · ` : ''}${hijos.length} programa(s)${x.responsable ? ` · ${esc(x.responsable)}` : ''}</div></div><div style="min-width:200px">${resumen(x)}</div></div>
-        <div class="bd">${hijos.map(programa).join('')}
-          ${sueltos.length ? `<div class="pe-prog" style="border-left-color:#94a3b8"><div class="d-flex align-items-center gap-2 mb-1"><i class="bi bi-folder2-open text-body-secondary"></i><h4>Proyectos sin programa</h4></div>${sueltos.map(proyLink).join('')}</div>` : ''}
-          ${RO ? '' : `<button class="pe-add" data-np="${x.id}"><span><i class="bi bi-plus-lg me-1"></i>Agregar programa</span></button>`}</div></div>`;
+      const ps = proys.filter((p) => p.plataforma_id === x.id);
+      const cols = [...ESTR, ...(ps.some((p) => !ESTR.some(([e]) => e === p.distribucion)) ? [['', '#94a3b8']] : [])];
+      return `<div class="pe-port" style="${x.color ? `border-color:${esc(x.color)}55` : ''}${x.activo ? '' : ';opacity:.6'}"><div class="top"><i class="bi bi-buildings ic" style="${x.color ? `color:${esc(x.color)}` : ''}"></i>
+          <div class="flex-grow-1"><div class="d-flex align-items-center gap-2"><h3 class="h6 mb-0">${esc(x.nombre)}</h3><span class="badge text-bg-light">Portafolio</span>${x.activo ? '' : '<span class="badge text-bg-secondary">Inactivo</span>'}${btnEd(`data-epl="${x.id}"`)}</div>
+          <div class="pe-mini">${ps.length} proyecto(s) · ${PM.money(ps.reduce((s, p) => s + (p.presupuesto || 0), 0))} · salud ${prom(ps) != null ? `${prom(ps)}%` : '—'}${x.detalle ? ` · ${esc(x.detalle)}` : ''}</div></div></div>
+        <div class="bd">${ps.length ? cols.map(([e, col]) => {
+          const pe = ps.filter((p) => (e ? p.distribucion === e : !ESTR.some(([k]) => k === p.distribucion)));
+          const grupos = [...tipos.map((ti) => [ti.nombre, pe.filter((p) => p.tipo_inversion_id === ti.id)]), ['Sin tipo de inversión', pe.filter((p) => !tipos.some((ti) => ti.id === p.tipo_inversion_id))]].filter(([, xs]) => xs.length);
+          return `<div class="pe-prog" style="border-left-color:${col}"><div class="d-flex align-items-center gap-2 mb-1"><h4>${e || 'Sin estrategia'}</h4><span class="badge rounded-pill text-bg-light border ms-auto">${pe.length}</span></div>
+            ${grupos.map(([n, xs]) => `<div class="pe-mini fw-semibold mt-2">${esc(n)}</div>${xs.map(proyLink).join('')}`).join('') || '<div class="pe-mini">Sin proyectos.</div>'}</div>`;
+        }).join('') : '<div class="pe-mini">Aún sin proyectos. Al crear un proyecto se escoge su plataforma, su estrategia y su tipo de inversión.</div>'}</div></div>`;
     };
-    const huerfanos = progs.filter((g) => !ports.some((p) => p.id === g.padre_id));
-    const sinNada = proys.filter((p) => !p.portafolio_id && !p.programa_id);
+    const objetivo = (o) => {
+      const ps = plats.filter((x) => x.objetivo_id === o.id);
+      return `<div class="pe-sec-obj mb-3"><div class="pe-card ${RO ? '' : 'click'} mb-2" data-eo="${o.id}"><div class="d-flex gap-2 align-items-start flex-wrap"><i class="bi bi-bullseye text-primary fs-5"></i>
+          <div class="flex-grow-1" style="min-width:220px"><b>${esc(o.nombre)}</b> <span class="badge rounded-pill text-bg-${EST_OBJ[o.estado]?.[1] || 'light'}">${EST_OBJ[o.estado]?.[0] || esc(o.estado)}</span>
+          <div class="pe-mini">${esc(PERSP.find(([k]) => k === o.perspectiva)?.[1] || '')}${o.indicador ? ` · ${esc(o.indicador)}` : ''}${o.meta ? ` · meta ${esc(o.meta)}` : ''} · ${ps.length} portafolio(s) · ${o.proyectos} proyecto(s)</div></div>
+          <div style="min-width:180px"><div class="d-flex small"><span class="flex-grow-1">Avance</span><b>${o.avance || 0}%</b></div>${C.meter(o.avance || 0, 100)}</div>
+          ${RO ? '' : `<button class="btn btn-sm btn-outline-primary" data-npl="${o.id}"><i class="bi bi-plus-lg me-1"></i>Portafolio</button>`}</div></div>
+        <div class="ms-md-4">${ps.map(portafolio).join('') || '<div class="pe-mini mb-2">Sin portafolios todavía.</div>'}</div></div>`;
+    };
+    const sinObj = plats.filter((x) => !t.objetivos.some((o) => o.id === x.objetivo_id));
 
     view.innerHTML = `
-      <section class="pe-sec"><div class="hd"><span class="n">1</span><h2>Objetivos estratégicos</h2>${RO ? '' : '<button class="btn btn-sm btn-primary ms-auto" data-no><i class="bi bi-plus-lg me-1"></i>Nuevo objetivo</button>'}
-        <p>Qué quiere lograr la organización. Cada portafolio y cada proyecto debería aportar a uno.${t.sin_objetivo ? ` <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> ${t.sin_objetivo} proyecto(s) sin objetivo.</span>` : ''}</p></div>
-        <div class="pe-obj">${t.objetivos.map((o) => `<div class="pe-card ${RO ? '' : 'click'}" data-eo="${o.id}"><div class="d-flex gap-2 align-items-start"><i class="bi bi-bullseye text-primary"></i><b class="flex-grow-1">${esc(o.nombre)}</b><span class="badge rounded-pill text-bg-${EST_OBJ[o.estado]?.[1] || 'light'}">${EST_OBJ[o.estado]?.[0] || esc(o.estado)}</span></div>
-          <div class="pe-mini my-1">${esc(PERSP.find(([k]) => k === o.perspectiva)?.[1] || '')}${o.indicador ? ` · ${esc(o.indicador)}` : ''}${o.meta ? ` · meta ${esc(o.meta)}` : ''}</div>
-          <div class="d-flex small"><span class="flex-grow-1">Avance</span><b>${o.avance || 0}%</b></div>${C.meter(o.avance || 0, 100)}
-          <div class="pe-mini mt-1">${o.proyectos} proyecto(s) · ${PM.money(o.presupuesto)} · avance de sus proyectos ${PM.pct(o.avance_proyectos)}</div></div>`).join('')
-          || '<div class="pe-card pe-mini">Aún no hay objetivos estratégicos.</div>'}</div></section>
+      <section class="pe-sec"><div class="hd"><span class="n">1</span><h2>Objetivos estratégicos y portafolios</h2>${RO ? '' : '<button class="btn btn-sm btn-primary ms-auto" data-no><i class="bi bi-plus-lg me-1"></i>Nuevo objetivo</button>'}
+        <p>Cada objetivo tiene sus portafolios (las plataformas o empresas). En cada portafolio, los proyectos se reparten por estrategia (Transformar · Fortalecer · Crecer) y por tipo de inversión. El color del punto es la salud del proyecto.</p></div>
+        ${t.objetivos.map(objetivo).join('') || '<div class="pe-card pe-mini mb-3">Aún no hay objetivos estratégicos.</div>'}
+        ${sinObj.length ? `<div class="pe-sec-obj mb-3"><div class="pe-card mb-2"><b class="text-body-secondary"><i class="bi bi-inbox me-1"></i>Portafolios sin objetivo</b><div class="pe-mini">Edítalos para ubicarlos en un objetivo.</div></div><div class="ms-md-4">${sinObj.map(portafolio).join('')}</div></div>` : ''}
+        ${RO ? '' : '<button class="btn btn-sm btn-outline-primary" data-npl=""><i class="bi bi-plus-lg me-1"></i>Nuevo portafolio</button>'}</section>
 
-      <section class="pe-sec"><div class="hd"><span class="n">2</span><h2>Portafolios y programas</h2>${RO ? '' : '<button class="btn btn-sm btn-primary ms-auto" data-npf><i class="bi bi-plus-lg me-1"></i>Nuevo portafolio</button>'}
-        <p>Un portafolio agrupa programas; cada programa agrupa proyectos relacionados. El color del punto es la salud del proyecto.</p></div>
-        ${ports.map(portafolio).join('') || '<div class="pe-card pe-mini mb-3">Aún no hay portafolios. Crea uno y agrega dentro sus programas.</div>'}
-        ${huerfanos.length || sinNada.length ? `<div class="pe-port" style="border-style:dashed;border-color:var(--bs-border-color);background:none"><div class="top"><i class="bi bi-inbox ic text-body-secondary"></i><div><h3 class="h6 mb-0">Sin portafolio</h3><div class="pe-mini">Programas y proyectos que aún no están en ningún portafolio</div></div></div>
-          <div class="bd">${huerfanos.map(programa).join('')}${sinNada.length ? `<div class="pe-prog" style="border-left-color:#94a3b8"><h4 class="mb-1">Proyectos sueltos</h4>${sinNada.map(proyLink).join('')}</div>` : ''}</div></div>` : ''}</section>
+      <section class="pe-sec"><div class="hd"><span class="n">2</span><h2>Tipos de inversión</h2>${RO ? '' : '<button class="btn btn-sm btn-outline-primary ms-auto" data-nti><i class="bi bi-plus-lg me-1"></i>Tipo de inversión</button>'}
+        <p>Cómo se distribuye la inversión de cada estrategia dentro del portafolio.</p></div>
+        <div class="d-flex flex-wrap gap-2">${tipos.map((ti) => `<span class="badge rounded-pill text-bg-light border fs-6 fw-normal ${ti.activo ? '' : 'opacity-50'}">${esc(ti.nombre)} <span class="text-body-secondary small">· ${proys.filter((p) => p.tipo_inversion_id === ti.id).length}</span> ${btnEd(`data-eti="${ti.id}"`)}</span>`).join('')}</div></section>
 
       <section class="pe-sec"><div class="hd"><span class="n">3</span><h2>Priorización</h2><p>Califica cada proyecto de 0 a 5 en los criterios; el puntaje ponderado (0–100) los ordena.</p></div><div data-prio></div></section>
 
-      <section class="pe-sec"><div class="hd"><span class="n">4</span><h2>Configuración de la PMO</h2><p>Metodología, criterios de priorización y catálogos. ${RO ? 'Solo la PMO (propietario y administradores) la cambia; tú puedes consultarla.' : 'Solo la PMO la cambia; los PM la ven.'}</p></div><div data-cfg></div></section>`;
+      <section class="pe-sec"><div class="hd"><span class="n">4</span><h2>Configuración de la PMO</h2><p>Metodología, criterios de priorización, áreas y categorías de riesgo. ${RO ? 'Solo la PMO (propietario y administradores) la cambia; tú puedes consultarla.' : 'Solo la PMO la cambia; los PM la ven.'}</p></div><div data-cfg></div></section>`;
 
-    view.querySelector('[data-no]')?.addEventListener('click', () => formObjetivo(null));
-    view.querySelector('[data-npf]')?.addEventListener('click', () => formPortafolio(null));
     if (!RO) {
-      view.querySelectorAll('[data-eo]').forEach((el) => el.addEventListener('click', () => formObjetivo(t.objetivos.find((o) => o.id === Number(el.dataset.eo)))));
-      view.querySelectorAll('[data-ep]').forEach((b) => b.addEventListener('click', () => formPortafolio(t.portafolios.find((p) => p.id === Number(b.dataset.ep)))));
-      view.querySelectorAll('[data-np]').forEach((b) => b.addEventListener('click', () => formPortafolio(null, { tipo: 'programa', padre: Number(b.dataset.np) })));
+      view.querySelector('[data-no]')?.addEventListener('click', () => formObjetivo(null));
+      view.querySelectorAll('[data-eo]').forEach((el) => el.addEventListener('click', (e) => { if (e.target.closest('[data-npl]')) return; formObjetivo(t.objetivos.find((o) => o.id === Number(el.dataset.eo))); }));
+      view.querySelectorAll('[data-npl]').forEach((b) => b.addEventListener('click', () => formPlataforma(null, b.dataset.npl ? Number(b.dataset.npl) : null)));
+      view.querySelectorAll('[data-epl]').forEach((b) => b.addEventListener('click', () => formPlataforma(plats.find((x) => x.id === Number(b.dataset.epl)))));
+      view.querySelector('[data-nti]')?.addEventListener('click', () => formTipo(null));
+      view.querySelectorAll('[data-eti]').forEach((b) => b.addEventListener('click', () => formTipo(tipos.find((x) => x.id === Number(b.dataset.eti)))));
     }
     priorizacion(view.querySelector('[data-prio]'));
     PMConfig.montar(view.querySelector('[data-cfg]'), me, { onChanged: () => pintar() });

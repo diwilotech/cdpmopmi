@@ -16,7 +16,7 @@ const validar = (c, row) => {
 
 export const ENTITIES = {
   catalogos: { table: 'pm_catalogos', label: 'el elemento del catálogo', title: 'nombre', search: ['nombre', 'detalle'], order: 'tipo, orden, nombre', crear: 'manager', leer: 'tenant',
-    fields: { tipo: TIPOS, nombre: 'text!', detalle: 'long', color: 'text', peso: 'num', fase: 'text', orden: 'int', activo: 'bool+' },
+    fields: { tipo: TIPOS, nombre: 'text!', detalle: 'long', color: 'text', peso: 'num', fase: 'text', orden: 'int', activo: 'bool+', objetivo_id: 'int' },
     beforeCreate: (c, row, body) => { if (!body.tipo) throw new HttpError(400, 'Falta el tipo'); validar(c, row); },
     beforeUpdate: validar,
     beforeDelete: async (c, b) => {
@@ -30,7 +30,7 @@ export function routes(r) {
   r.get('/api/pmo/todo', 'tenant', async (c) => {
     await asegurarCatalogo(c.env, c.businessId);
     const [cat, ports, objs] = await Promise.all([
-      all(c.env, 'SELECT id, tipo, nombre, detalle, color, peso, fase, orden, activo FROM pm_catalogos WHERE business_id = ? ORDER BY tipo, orden, nombre', c.businessId),
+      all(c.env, 'SELECT id, tipo, nombre, detalle, color, peso, fase, orden, activo, objetivo_id FROM pm_catalogos WHERE business_id = ? ORDER BY tipo, orden, nombre', c.businessId),
       all(c.env, 'SELECT id, tipo, nombre, padre_id FROM pm_portafolios WHERE business_id = ? ORDER BY nombre', c.businessId),
       all(c.env, "SELECT id, nombre FROM pm_objetivos WHERE business_id = ? AND estado <> 'descartado' ORDER BY nombre", c.businessId),
     ]);

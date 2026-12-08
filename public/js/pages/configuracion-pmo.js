@@ -7,7 +7,7 @@ window.PMConfig = { montar(host, me, { onChanged } = {}) {
   host.innerHTML = '<ul class="mb-2" data-cseg></ul><div data-cview></div>';
   const view = host.querySelector('[data-cview]'), seg = host.querySelector('[data-cseg]');
   const RO = me.business.readOnly || !me.canManage;
-  const TIPOS = [['plantilla', 'Metodología'], ['criterio', 'Criterios de priorización'], ['plataforma', 'Plataformas'], ['area', 'Áreas'], ['tipo_inversion', 'Tipos de inversión'], ['categoria_riesgo', 'Categorías de riesgo']];
+  const TIPOS = [['plantilla', 'Metodología'], ['criterio', 'Criterios de priorización'], ['area', 'Áreas'], ['categoria_riesgo', 'Categorías de riesgo']];
   const AYUDA = {
     plantilla: 'Entregables que pide la metodología en cada fase. Se copian como entregables a cada proyecto nuevo; luego cada proyecto los ajusta (o marca «no aplica").',
     criterio: 'Con qué se prioriza un proyecto. Cada proyecto se califica de 0 a 5 en cada criterio y el puntaje se pondera con estos pesos (lo ideal es que sumen 100%).',
