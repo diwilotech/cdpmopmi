@@ -1,2 +1,2 @@
-// Control: abre el análisis por áreas (areas.js) en su pestaña.
-DW.ready.then((me) => { if (me.pageAllowed) PMAreas.montar(me, new URLSearchParams(location.hash.slice(1)).get('a') || 'control'); });
+// Página oculta del menú: abre Seguimiento de proyectos (areas.js).
+DW.ready.then((me) => { if (me.pageAllowed) PMAreas.montar(me); });

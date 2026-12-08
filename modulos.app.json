@@ -100,7 +100,7 @@
     },
     {
       "id": "estrategia",
-      "nombre": "Dirección estratégica",
+      "nombre": "Dirección",
       "icono": "bi-bullseye",
       "menu": {
         "ruta": "/staff/estrategia.html",
@@ -199,7 +199,7 @@
     },
     {
       "id": "ejecucion",
-      "nombre": "Seguimiento de proyectos",
+      "nombre": "Seguimiento",
       "icono": "bi-activity",
       "menu": {
         "ruta": "/staff/ejecucion.html",
