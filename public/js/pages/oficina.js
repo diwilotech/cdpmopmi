@@ -7,7 +7,7 @@ DW.ready.then(async (me) => {
   const view = document.querySelector('[data-view]'), seg = document.querySelector('[data-seg]'), acc = document.querySelector('[data-acciones]');
   const V = await PM.viz();
   const RO = me.business.readOnly;
-  const TIPOS = { proyecto: ['Proyectos', 'bi-kanban', 'Proyecto en propuesta'], orden: ['Órdenes internas', 'bi-clipboard2-check', 'Orden interna'], solicitud: ['Solicitudes de OI', 'bi-cash-coin', 'Solicitud de orden interna'], cambio: ['Cambios', 'bi-arrow-left-right', 'Solicitud de cambio'],
+  const TIPOS = { puerta: ['Pasos de etapa', 'bi-signpost-split', 'Paso de etapa'], proyecto: ['Proyectos', 'bi-kanban', 'Proyecto en propuesta'], orden: ['Órdenes internas', 'bi-clipboard2-check', 'Orden interna'], solicitud: ['Solicitudes de OI', 'bi-cash-coin', 'Solicitud de orden interna'], cambio: ['Cambios', 'bi-arrow-left-right', 'Solicitud de cambio'],
     entregable: ['Entregables', 'bi-file-earmark-check', 'Entregable en revisión'], documento: ['Documentos', 'bi-journal-text', 'Documento en revisión'], cierre: ['Cierres', 'bi-flag', 'Acta de cierre'] };
   const DESC_PMO = { apoyo: 'Da plantillas, buenas prácticas, capacitación y lecciones aprendidas. Los proyectos deciden si las usan. Control bajo.',
     control: 'Apoya y además exige cumplimiento: metodología, informes, revisiones de fase y auditorías. Control medio (el más común).',
@@ -102,12 +102,13 @@ DW.ready.then(async (me) => {
         <div class="d-flex flex-wrap gap-3 align-items-start">
           <i class="bi ${TIPOS[x.tipo][1]} fs-4" style="color:var(--dw-p)"></i>
           <div class="flex-grow-1" style="min-width:220px"><span class="badge text-bg-light border">${TIPOS[x.tipo][2]}</span>${x.fecha ? ` <span class="small text-body-secondary">· ${esc(x.fecha)}</span>` : ''}
-            <div class="fw-semibold mt-1">${esc(x.titulo)}</div><div class="small text-body-secondary" style="white-space:pre-line">${esc(x.detalle || '')}</div></div>
+            <div class="fw-semibold mt-1">${esc(x.titulo)}</div><div class="small text-body-secondary" style="white-space:pre-line">${esc(x.detalle || '')}</div>
+            ${x.tipo === 'puerta' && x.resumen?.items ? `<ul class="list-unstyled small mb-0 mt-2">${x.resumen.items.map((i) => `<li class="${i.aplica ? '' : 'text-body-secondary'}"><i class="bi ${!i.aplica ? 'bi-dash-circle' : i.ok ? 'bi-check-circle-fill text-success' : 'bi-circle text-warning'} me-1"></i>${esc(i.nombre)} <span class="text-body-secondary">· ${esc(i.aplica ? i.detalle : `No aplica: ${i.motivo || ''}`)}</span></li>`).join('')}</ul>` : ''}</div>
           ${x.monto ? `<div class="text-end"><div class="small text-body-secondary">${x.tipo === 'cambio' ? 'Impacto' : 'Monto'}</div><b>${PM.money(x.monto)}</b></div>` : ''}
           <div class="d-flex flex-wrap gap-1">
             ${x.tipo === 'documento' ? '<button class="btn btn-sm btn-outline-primary" data-leer><i class="bi bi-file-text me-1"></i>Leer documento</button>' : ''}
             ${x.archivo ? `<a class="btn btn-sm btn-outline-primary" href="${x.archivo}" target="_blank" rel="noopener"><i class="bi bi-paperclip me-1"></i>Abrir archivo</a>` : ''}
-            ${['orden', 'cambio', 'entregable', 'solicitud', 'proyecto', 'cierre'].includes(x.tipo) ? '<button class="btn btn-sm btn-outline-secondary" data-ver><i class="bi bi-box-arrow-up-right me-1"></i>Ver en el proyecto</button>' : ''}
+            ${['puerta', 'orden', 'cambio', 'entregable', 'solicitud', 'proyecto', 'cierre'].includes(x.tipo) ? '<button class="btn btn-sm btn-outline-secondary" data-ver><i class="bi bi-box-arrow-up-right me-1"></i>Ver en el proyecto</button>' : ''}
             ${puede ? '<button class="btn btn-sm btn-success" data-d="aprobado"><i class="bi bi-check2 me-1"></i>Aprobar</button><button class="btn btn-sm btn-outline-danger" data-d="rechazado">Rechazar</button>' : ''}</div>
         </div>
         <div data-doc hidden class="mt-2 doc-fondo rounded" style="max-height:60vh;overflow:auto"></div>
@@ -152,6 +153,7 @@ DW.ready.then(async (me) => {
   }
   function ver(x) {
     if (x.tipo === 'documento') { location.href = `/staff/documentos.html#d=${x.id}`; return; }
+    if (x.tipo === 'puerta') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=ruta`; return; }
     if (x.tipo === 'proyecto' || x.tipo === 'cierre') { location.href = `/staff/proyectos.html#p=${x.proyecto_id}`; return; }
     const tab = { orden: 'ordenes', cambio: 'cambios', entregable: 'entregables', solicitud: 'ordenes' }[x.tipo];
     location.href = `/staff/proyectos.html#p=${x.proyecto_id}&t=${tab}`;

@@ -5,6 +5,7 @@ import { HttpError } from './http.js';
 import { one, all, addDays, today } from './crud.js';
 import { audit } from './audit.js';
 import { historial, exigirAprobar, anotarDecision } from './pmo.js';
+import { decidirPuerta, puertasPendientes } from './ruta.js';
 
 const quien = (c) => c.session?.name || c.session?.email || (c.origin === 'mcp' ? 'IA' : 'Sistema');
 const fila = async (c, tabla, id, que) => {
@@ -14,7 +15,7 @@ const fila = async (c, tabla, id, que) => {
 };
 const exigirNota = (decision, nota) => { if (decision === 'rechazado' && !nota) throw new HttpError(400, 'Explica por qué se rechaza'); };
 
-export const TIPOS_APROBACION = ['proyecto', 'orden', 'solicitud', 'cambio', 'entregable', 'documento', 'cierre'];
+export const TIPOS_APROBACION = ['puerta', 'proyecto', 'orden', 'solicitud', 'cambio', 'entregable', 'documento', 'cierre'];
 const money = (n) => `$${Math.round(n || 0).toLocaleString('es-CO')}`;
 
 // Historial de cada orden interna (quién, cuándo, qué cambió y por qué), como en el original
@@ -33,6 +34,13 @@ export async function decidir(c, tipo, id, b = {}) {
   exigirNota(decision, nota);
   const ahora = Date.now(), hoy = today();
   let titulo, proyecto, extra = '';
+  // Paso de etapa (ruta del proyecto): lo resuelve lib/ruta.js y deja su propia anotación
+  if (tipo === 'puerta') {
+    if (decision === 'implementado') throw new HttpError(400, 'Decisión no válida');
+    const r = await decidirPuerta(c, id, { decision, nota, no_aplica: b.no_aplica });
+    await audit(c, `Decidió el paso «${r.titulo.slice(0, 80)}»: ${decision}`, { modulo: 'oficina' });
+    return { ok: true, tipo, decision };
+  }
 
   if (tipo === 'proyecto') {
     await exigirAprobar(c, 'proyectos');
@@ -112,24 +120,22 @@ export async function decidir(c, tipo, id, b = {}) {
 // Bandeja de la central: todo lo que espera una decisión, con su contexto
 export async function pendientes(c) {
   const B = c.businessId;
-  const [proys, ordenes, cambios, entregables, documentos, cierres, solicitudes] = await Promise.all([
-    all(c.env, "SELECT id, codigo, nombre, presupuesto, fecha_inicio, fecha_fin, sponsor, prioridad, updated_at FROM pm_proyectos WHERE business_id = ? AND estado = 'propuesta'", B),
+  const [puertas, ordenes, cambios, entregables, documentos, solicitudes] = await Promise.all([
+    puertasPendientes(c),
     all(c.env, "SELECT o.*, p.codigo FROM pm_ordenes o JOIN pm_proyectos p ON p.id = o.proyecto_id AND p.business_id = o.business_id WHERE o.business_id = ? AND o.estado = 'pendiente'", B),
     all(c.env, "SELECT k.*, p.codigo FROM pm_cambios k JOIN pm_proyectos p ON p.id = k.proyecto_id AND p.business_id = k.business_id WHERE k.business_id = ? AND k.estado IN ('solicitado','en_analisis')", B),
     all(c.env, "SELECT e.*, p.codigo FROM pm_entregables e JOIN pm_proyectos p ON p.id = e.proyecto_id AND p.business_id = e.business_id WHERE e.business_id = ? AND e.estado = 'en_revision'", B),
     all(c.env, "SELECT d.id, d.titulo, d.carpeta, d.proyecto_id, d.autor, d.updated_at, p.codigo FROM pm_documentos d LEFT JOIN pm_proyectos p ON p.id = d.proyecto_id AND p.business_id = d.business_id WHERE d.business_id = ? AND d.estado = 'en_revision'", B),
-    all(c.env, "SELECT id, codigo, nombre, cierre_fecha, cierre_resultado, cierre_cumplimiento, updated_at FROM pm_proyectos WHERE business_id = ? AND cierre_resultado IS NOT NULL AND estado NOT IN ('cerrado','cancelado')", B),
     all(c.env, "SELECT k.*, p.codigo FROM pm_solicitudes_oi k JOIN pm_proyectos p ON p.id = k.proyecto_id AND p.business_id = k.business_id WHERE k.business_id = ? AND k.estado = 'pendiente'", B),
   ]);
   const t = (ms) => (ms ? new Date(ms).toISOString().slice(0, 10) : null);
   const items = [
-    ...proys.map((p) => ({ tipo: 'proyecto', id: p.id, proyecto_id: p.id, codigo: p.codigo, titulo: p.nombre, detalle: `Propuesta${p.sponsor ? ` · sponsor ${p.sponsor}` : ''}${p.prioridad != null ? ` · ${p.prioridad} pts` : ''}`, monto: p.presupuesto, fecha: t(p.updated_at) })),
+    ...puertas,
     ...ordenes.map((o) => ({ tipo: 'orden', id: o.id, proyecto_id: o.proyecto_id, codigo: o.codigo, titulo: `${ordenNombre(o)} · ${o.titulo}`, detalle: `${o.responsable ? `Responsable ${o.responsable} · ` : ''}${o.fecha_inicio || ''}${o.fecha_fin ? ` → ${o.fecha_fin}` : ''} · prioridad ${o.prioridad}`, monto: o.presupuesto, fecha: o.solicitado_en, por: o.solicitado_por, prioridad: o.prioridad })),
     ...solicitudes.map((k) => ({ tipo: 'solicitud', id: k.id, proyecto_id: k.proyecto_id, codigo: k.codigo, titulo: 'Solicitud de orden interna', detalle: [k.capex ? `CAPEX ${money(k.capex)}` : '', k.gcapex ? `GCAPEX ${money(k.gcapex)}` : '', k.opex ? `OPEX ${money(k.opex)}` : '', k.autor ? `por ${k.autor}` : '', k.comentario || ''].filter(Boolean).join(' · '), monto: (k.capex || 0) + (k.gcapex || 0) + (k.opex || 0), fecha: k.fecha })),
     ...cambios.map((k) => ({ tipo: 'cambio', id: k.id, proyecto_id: k.proyecto_id, codigo: k.codigo, titulo: k.titulo, detalle: [k.impacto_dias ? `${k.impacto_dias > 0 ? '+' : ''}${k.impacto_dias} días` : '', k.motivo || k.descripcion || ''].filter(Boolean).join(' · ').slice(0, 200), monto: k.impacto_costo, fecha: k.fecha, por: k.solicitado_por, impacto_dias: k.impacto_dias, impacto_costo: k.impacto_costo })),
     ...entregables.map((e) => ({ tipo: 'entregable', id: e.id, proyecto_id: e.proyecto_id, codigo: e.codigo, titulo: e.nombre, detalle: `${e.fase}${e.responsable ? ` · ${e.responsable}` : ''}${e.criterios ? ` · criterios: ${e.criterios.slice(0, 120)}` : ''}`, fecha: e.fecha_compromiso, archivo: e.archivo_key ? `/api/ejecucion/entregables/${e.id}/archivo` : null })),
     ...documentos.map((d) => ({ tipo: 'documento', id: d.id, proyecto_id: d.proyecto_id, codigo: d.codigo, titulo: d.titulo, detalle: `${d.carpeta}${d.autor ? ` · ${d.autor}` : ''}`, fecha: t(d.updated_at) })),
-    ...cierres.map((p) => ({ tipo: 'cierre', id: p.id, proyecto_id: p.id, codigo: p.codigo, titulo: `Cierre de ${p.nombre}`, detalle: `${p.cierre_cumplimiento != null ? `Cumplimiento ${p.cierre_cumplimiento}% · ` : ''}${(p.cierre_resultado || '').slice(0, 160)}`, fecha: p.cierre_fecha })),
   ];
   return items.sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')));
 }

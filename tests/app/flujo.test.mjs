@@ -14,8 +14,21 @@ export default async function ({ check, newBusiness, newMember }) {
   check('Aislamiento: B no ve la lista de A', (await B.app('/api/proyectos/listado')).data.rows.length === 0);
   check('Estado: el PM no saca el proyecto de Borrador (403)', (await PMx.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'ideacion' } })).status === 403);
   check('Estado: el propietario lo pasa a Ideación', (await A.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'ideacion' } })).status === 200);
-  check('Estado: el PM lo avanza a Factibilidad', (await PMx.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'factibilidad' } })).status === 200
-    && (await A.app(`/api/proyectos/${p}/ficha`)).data.proyecto.estado_flujo === 'factibilidad');
+  check('Estado: el PM no cambia el estado a mano (lo pide en la ruta)', (await PMx.app(`/api/proyectos/${p}/estado`, { method: 'PUT', body: { estado: 'factibilidad' } })).status === 403);
+  // Ruta del proyecto: la PMO define qué no aplica, el PM pide el paso y la PMO lo aprueba en la Central
+  check('Ruta: el PM no define qué aplica (403); la PMO sí, y lo obligatorio no se quita', (await PMx.app(`/api/proyectos/${p}/aplica`, { method: 'PUT', body: { no_aplica: { riesgo: 'Sin riesgos' } } })).status === 403
+    && (await A.app(`/api/proyectos/${p}/aplica`, { method: 'PUT', body: { no_aplica: { riesgo: 'Proyecto pequeño', cambios: 'Alcance cerrado' } } })).status === 200
+    && (await A.app(`/api/proyectos/${p}/aplica`, { method: 'PUT', body: { no_aplica: { acta: 'x' } } })).status === 400);
+  const ru = (await PMx.app(`/api/proyectos/${p}/ruta`)).data;
+  check('Ruta: muestra lo que lleva cada etapa y lo que no aplica', ru.actual === 'ideacion' && ru.siguiente === 'factibilidad' && ru.etapas.find((e) => e.etapa === 'factibilidad').items.find((x) => x.k === 'riesgo').aplica === false);
+  const pu = await PMx.app(`/api/proyectos/${p}/puerta`, { method: 'POST', body: { nota: 'Listo para factibilidad' } });
+  check('Ruta: el PM pide el paso aunque falten cosas (avisa) y no se repite', pu.status === 201 && pu.data.hacia === 'factibilidad' && pu.data.total > 0
+    && (await PMx.app(`/api/proyectos/${p}/puerta`, { method: 'POST', body: {} })).status === 409 && (await B.app(`/api/proyectos/${p}/puerta`, { method: 'POST', body: {} })).status === 404);
+  const cen = (await A.app('/api/oficina/pendientes')).data.items.find((x) => x.tipo === 'puerta' && x.id === pu.data.id);
+  check('Central: la solicitud de paso aparece con lo que falta; el PM no la aprueba', !!cen && /de .* listos/.test(cen.detalle)
+    && (await PMx.app('/api/oficina/decidir', { method: 'POST', body: { tipo: 'puerta', id: pu.data.id, decision: 'aprobado' } })).status === 403);
+  check('Estado: la PMO aprueba el paso y el proyecto queda en Factibilidad', (await A.app('/api/oficina/decidir', { method: 'POST', body: { tipo: 'puerta', id: pu.data.id, decision: 'aprobado', nota: 'Adelante' } })).status === 200
+    && (await A.app(`/api/proyectos/${p}/ficha`)).data.proyecto.estado_flujo === 'factibilidad' && (await A.app('/api/oficina/historial')).data.rows.some((r) => r.tipo === 'puerta'));
 
   const d = await PMx.app('/api/flujo/metodo', { method: 'POST', body: { proyecto_id: p, linea: 'ideacion', nombre: 'Plan de proyecto', tipo: 'DOC', enlace: 'https://example.com/plan', calificacion: 80 } });
   check('Documentos: el PM agrega uno a Ideación', d.status === 201);

@@ -10,6 +10,7 @@ import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one, today } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
 import { ESTADOS, FASES, ACTIVOS, ETAPAS, DISTRIBUCION, ESTADOS_FLUJO, estadoFlujo, parse, esManager, puedeEditar, exigirEditar, editables, historial, indicadores, alertas, prioridad, asegurarCatalogo, exigirAprobar, anotarDecision, puedeAprobar, iniciales3, INICIALES_SQL } from '../lib/pmo.js';
+import { ruta, definirAplica, solicitarPuerta } from '../lib/ruta.js';
 
 const MOD = 'proyectos';
 const CODIGO = /^[A-Z0-9][A-Z0-9._-]{0,29}$/;
@@ -113,7 +114,7 @@ export const ENTITIES = {
       else await historial(c, id, 'Actualizó la ficha del proyecto', 'bi-pencil');
     },
     async beforeDelete(c, before) {
-      const hijos = ['pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos', 'pm_metodo', 'pm_solicitudes_oi', 'pm_ordenes_hist', 'pm_financiera', 'pm_oportunidad'];
+      const hijos = ['pm_puertas', 'pm_tareas', 'pm_costos', 'pm_recursos', 'pm_entregables', 'pm_riesgos', 'pm_cambios', 'pm_auditorias', 'pm_lecciones', 'pm_beneficios', 'pm_evaluaciones', 'pm_historial', 'pm_proyecto_pms', 'pm_ordenes', 'pm_documentos', 'pm_metodo', 'pm_solicitudes_oi', 'pm_ordenes_hist', 'pm_financiera', 'pm_oportunidad'];
       const keys = await all(c.env, 'SELECT archivo_key FROM pm_entregables WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id);
       for (const m of await all(c.env, 'SELECT archivo_key FROM pm_metodo WHERE business_id = ? AND proyecto_id = ? AND archivo_key IS NOT NULL', c.businessId, before.id)) keys.push(m);
       // Archivos de los documentos del proyecto que no usa otro documento
@@ -264,9 +265,10 @@ export function routes(r) {
     if (!dest) throw new HttpError(400, 'Estado no válido');
     const desde = estadoFlujo(p);
     if (desde === b.estado) return json({ ok: true, estado: b.estado });
-    // Sacar un proyecto de borrador, terminarlo, cancelarlo o reabrirlo es de la dirección de la PMO
-    const decision = desde === 'borrador' || ['terminado', 'cancelado'].includes(b.estado) || ['terminado', 'cancelado'].includes(desde);
-    if (decision) await exigirAprobar(c, 'aprobar, terminar o cancelar proyectos');
+    // Cambiar el estado a mano es de la dirección de la PMO; el PM pide el paso de etapa con la ruta del proyecto (puertas)
+    const decision = true;
+    await exigirAprobar(c, 'cambiar el estado de un proyecto (el PM lo pide en «Ruta del proyecto»)');
+    await c.env.DB.prepare("UPDATE pm_puertas SET estado = 'anulada', updated_at = ? WHERE business_id = ? AND proyecto_id = ? AND estado = 'pendiente'").bind(Date.now(), c.businessId, p.id).run();
     const nota = String(b.nota || '').trim().slice(0, 1000) || null;
     const fase = { ideacion: 'inicio', factibilidad: 'planificacion', desarrollo: 'ejecucion', escalamiento: 'control', cierre: 'cierre', terminado: 'cierre' }[b.estado];
     await c.env.DB.prepare('UPDATE pm_proyectos SET estado = ?, etapa = COALESCE(?, etapa), fase = COALESCE(?, fase), updated_at = ? WHERE id = ? AND business_id = ?')
@@ -275,6 +277,18 @@ export function routes(r) {
     if (decision) await anotarDecision(c, { tipo: 'proyecto', ref_id: p.id, proyecto_id: p.id, titulo: `${p.codigo} · ${p.nombre}: ${ESTADOS_FLUJO[desde].label} → ${dest.label}`, decision: b.estado === 'cancelado' ? 'rechazado' : 'aprobado', nota });
     await audit(c, `Cambió el estado de «${p.nombre}» a ${dest.label}`, { modulo: MOD });
     return json({ ok: true, estado: b.estado });
+  });
+  // Ruta del proyecto: qué lleva cada etapa, qué no aplica (PMO) y puertas de paso (se aprueban en la Central)
+  r.get('/api/proyectos/:id/ruta', `tenant:${MOD}`, async (c) => {
+    const x = await ruta(c, c.params.id);
+    return json({ ...x, puede_aprobar: await puedeAprobar(c), editable: await puedeEditar(c, x.proyecto.id) });
+  });
+  r.put('/api/proyectos/:id/aplica', `tenant:${MOD}`, async (c) => json({ no_aplica: await definirAplica(c, c.params.id, (await readJson(c.req)).no_aplica) }));
+  r.post('/api/proyectos/:id/puerta', `tenant:${MOD}`, async (c) => {
+    await exigirEditar(c, c.params.id);
+    const g = await solicitarPuerta(c, c.params.id, (await readJson(c.req)).nota);
+    await audit(c, `Solicitó el paso de etapa ${g.desde} → ${g.hacia}`, { modulo: MOD });
+    return json(g, 201);
   });
   r.get('/api/proyectos/personas', 'tenant', async (c) => json({ personas: await miembros(c) }));
   r.get('/api/proyectos/tablero', `tenant:${MOD}`, async (c) => json(await tablero(c)));
