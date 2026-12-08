@@ -358,12 +358,40 @@
     const PASOS = [[0, 'Inbox'], [20, '20%'], [40, '40%'], [60, '60%'], [80, '80%'], [100, 'Finalizado']];
     async function planeacion(cuerpo) {
       cuerpo.innerHTML = cab('bi-calendar3', 'Planeación y cronograma', 'Visualiza el cronograma completo del proyecto, los hitos clave y la asignación de recursos. Establece fechas límite, dependencias entre tareas y responsables para que el proyecto avance según lo previsto.')
-        + tarjeta('<i class="bi bi-bar-chart-steps me-1"></i>Gráfico de Gantt · Planificación', '#1f2937', '<div data-g></div>', { botones: btnH('data-nueva-t', 'bi-plus-lg', 'Nueva tarea'), pie: 'Arrastra las barras para mover, estira sus bordes, une tareas con el punto y haz clic en una tarea para editarla.' })
+        + tarjeta('<i class="bi bi-bar-chart-steps me-1"></i>Gráfico de Gantt · Planificación', '#1f2937', '<div data-g></div>', { botones: btnH('data-nueva-t', 'bi-plus-lg', 'Nueva tarea') + btnH('data-agrupar', 'bi-folder-plus', 'Agrupar'), pie: 'Arrastra las barras para mover, estira sus bordes, une tareas con el punto y haz clic en una tarea para editarla.' })
         + '<div data-t hidden></div>';
       // La tabla de tareas no se muestra: solo da la ventana de crear y editar
       const tt = await PM.tabla(cuerpo.querySelector('[data-t]'), 'tareas', { proyectoId: id, editable: ed(), onChanged: refrescar, extra: { tareas: f.tareas } });
       cuerpo.querySelector('[data-nueva-t]')?.addEventListener('click', () => tt.edit(null));
+      cuerpo.querySelector('[data-agrupar]')?.addEventListener('click', agrupar);
       PM.gantt(cuerpo.querySelector('[data-g]'), f.tareas, { editable: ed(), onOpen: (x) => { if (ed()) tt.edit(x); }, onChanged: async () => { await cargar(); } });
+    }
+    // Agrupar: se eligen varias tareas y se les pone un título (carpeta en el Gantt)
+    function agrupar() {
+      if (!f.tareas.length) return toast('Primero crea las tareas', false);
+      const grupos = [...new Set(f.tareas.map((t) => t.grupo).filter(Boolean))];
+      const orden = [...f.tareas].sort((a, b) => (a.grupo || '').localeCompare(b.grupo || '') || String(a.inicio).localeCompare(String(b.inicio)));
+      const { el, m } = window.App.modal(`<form><div class="modal-header"><h2 class="modal-title h5"><i class="bi bi-folder-plus me-1"></i>Agrupar tareas</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body"><label class="form-label small mb-1" for="pmf-grupo">Título del grupo</label>
+          <input class="form-control mb-1" id="pmf-grupo" list="pmf-grupos" required placeholder="Diseño, Construcción, Pruebas…"><datalist id="pmf-grupos">${grupos.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
+          <div class="small text-body-secondary mb-2">Escribe un título nuevo o elige uno que ya existe.</div>
+          <div class="d-flex justify-content-between align-items-center mb-1"><b class="small">Tareas</b><span class="small"><a href="#" data-todas>Todas</a> · <a href="#" data-ninguna>Ninguna</a></span></div>
+          <div class="border rounded" style="max-height:50vh;overflow:auto">${orden.map((t) => `<label class="d-flex gap-2 align-items-center px-2 py-1 border-bottom small"><input type="checkbox" class="form-check-input m-0" value="${t.id}"><span class="flex-grow-1">${t.hito ? '◆ ' : ''}${esc(t.nombre)}</span><span class="text-body-secondary">${t.grupo ? `<i class="bi bi-folder2"></i> ${esc(t.grupo)}` : 'Sin grupo'}</span></label>`).join('')}</div>
+          <div class="small text-danger mt-2" data-err></div></div>
+        <div class="modal-footer justify-content-between"><button type="button" class="btn btn-outline-secondary btn-sm" data-quitar>Sacar del grupo</button><span><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button> <button class="btn btn-primary">Agrupar</button></span></div></form>`);
+      const marcadas = () => [...el.querySelectorAll('input[type=checkbox]:checked')].map((x) => Number(x.value));
+      el.querySelector('[data-todas]').onclick = (e) => { e.preventDefault(); el.querySelectorAll('input[type=checkbox]').forEach((x) => { x.checked = true; }); };
+      el.querySelector('[data-ninguna]').onclick = (e) => { e.preventDefault(); el.querySelectorAll('input[type=checkbox]').forEach((x) => { x.checked = false; }); };
+      const aplicar = async (grupo) => {
+        const ids = marcadas();
+        if (!ids.length) { el.querySelector('[data-err]').textContent = 'Marca al menos una tarea'; return; }
+        try {
+          for (const tid of ids) await api(`/api/planificacion/tareas/${tid}`, { method: 'PATCH', body: { grupo } });
+          m.hide(); toast(grupo ? `${ids.length} tarea(s) en «${grupo}»` : `${ids.length} tarea(s) sin grupo`); await refrescar();
+        } catch (x) { el.querySelector('[data-err]').textContent = x.message; }
+      };
+      el.querySelector('form').onsubmit = (e) => { e.preventDefault(); const g = el.querySelector('#pmf-grupo').value.trim(); if (!g) { el.querySelector('[data-err]').textContent = 'Escribe el título del grupo'; return; } aplicar(g); };
+      el.querySelector('[data-quitar]').onclick = () => aplicar(null);
     }
     async function avanzar(t, v) {
       await guardar(() => api(`/api/planificacion/tareas/${t.id}`, { method: 'PATCH', body: { avance: v, estado: v >= 100 ? 'hecha' : v > 0 ? 'en_curso' : 'pendiente' } }), `Avance: ${v}%`);
