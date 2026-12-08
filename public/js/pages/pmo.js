@@ -628,6 +628,17 @@
     d.querySelector('[data-todos]').onclick = () => { d.querySelectorAll('input').forEach((i) => { i.checked = false; }); txt(); onChange(d.dataset.multi, []); };
   });
 
-  window.PM = { arr, enSel, multi, multiBind, carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
+  // Estándar de cómo se muestra un proyecto en cualquier tabla o lista: nombre completo arriba y debajo año · creado · código.
+  const proyMeta = (r) => {
+    const cr = r.creado ? String(r.creado).slice(0, 10) : r.created_at ? new Date(r.created_at - 5 * 3600000).toISOString().slice(0, 10) : '';
+    const anio = r.anio || String(r.fecha_inicio || cr || '').slice(0, 4);
+    return [anio, cr ? `Creado ${day(cr)}` : '', r.codigo].filter(Boolean);
+  };
+  const proyCelda = (r, { href, attrs = '', link = true } = {}) => {
+    const nom = link ? `<a href="${href ?? `/staff/proyectos.html#p=${r.id}`}" class="fw-semibold text-decoration-none" ${attrs}>${esc(r.nombre)}</a>` : `<span class="fw-semibold">${esc(r.nombre)}</span>`;
+    return `<div class="pm-proy" style="min-width:220px">${nom}<div class="small text-body-secondary">${proyMeta(r).map(esc).join(' · ')}</div></div>`;
+  };
+
+  window.PM = { proyCelda, proyMeta, arr, enSel, multi, multiBind, carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
     todo, lista, personas, viz, getP, setP, selector, tabla, accion, gantt, matriz, matrizDe, alertasHtml, sugerenciasHtml, formProyecto, editarPMs, actaCierre, informe, ficha, nombreP };
 })();

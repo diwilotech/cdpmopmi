@@ -104,7 +104,7 @@ DW.ready.then(async (me) => {
     const ord = t.ranking.slice().sort((a, b) => (b.prioridad ?? -1) - (a.prioridad ?? -1));
     const grupos = [...ESTR, ...(ord.some((p) => !ESTR.some(([e]) => e === p.distribucion)) ? [['', '#94a3b8', 'bi-question-circle']] : [])];
     const item = (p, n) => `<a class="d-block text-decoration-none text-reset py-2 ${n ? 'border-top' : ''}" href="/staff/proyectos.html#p=${p.id}">
-        <div class="d-flex align-items-center gap-2"><span class="badge rounded-pill text-bg-dark" style="min-width:26px">${n + 1}</span><b class="small">${esc(p.codigo)}</b><span class="small text-truncate flex-grow-1">${esc(p.nombre)}</span><b class="text-nowrap">${pts(p.prioridad)}</b></div>
+        <div class="d-flex align-items-center gap-2"><span class="badge rounded-pill text-bg-dark" style="min-width:26px">${n + 1}</span><span class="flex-grow-1 small"><b>${esc(p.nombre)}</b><span class="d-block text-body-secondary" style="font-size:.75rem">${PM.proyMeta(p).map(esc).join(' · ')}</span></span><b class="text-nowrap">${pts(p.prioridad)}</b></div>
         <div class="progress my-1" style="height:5px"><div class="progress-bar" style="width:${p.prioridad || 0}%"></div></div>
         <div class="d-flex flex-wrap gap-1">${chips(p)}</div></a>`;
     el.innerHTML = `<p class="pe-mini mb-2">Se califica solo con la información de cada proyecto: <b>Retorno</b> (TIR y payback de la evaluación financiera) · <b>Urgencia</b> (riesgo de oportunidad perdida) · <b>Riesgo</b> (riesgos abiertos y altos; menos riesgo, más puntos) · <b>Capacidad</b> (PM, su carga, equipo o cronograma y atraso). Pesos: ${crit.map((c) => `${CORTO(c.nombre)} ${c.peso || 0}%`).join(' · ')}. Pasa el mouse por cada puntaje para ver de dónde salió.</p>
@@ -112,7 +112,7 @@ DW.ready.then(async (me) => {
         <div class="d-flex align-items-center gap-2 mb-1"><i class="bi ${icono}" style="color:${color}"></i><b class="flex-grow-1">${e || 'Sin objetivo'}</b><span class="pe-mini">${ps.length} proyecto(s)</span></div>
         <div style="max-height:420px;overflow:auto">${ps.map(item).join('') || '<div class="pe-mini py-2">Sin proyectos.</div>'}</div></div>`; }).join('')}</div>
       <div class="dw-card p-0"><div class="px-3 py-2 border-bottom"><b>Ranking general</b> <span class="pe-mini">todos los proyectos</span></div><div class="table-responsive-md"><table class="table dw-table table-sm align-middle mb-0" data-dt="off"><thead><tr><th>#</th><th>Proyecto</th><th>Objetivo</th>${crit.map((c) => `<th class="text-center">${CORTO(c.nombre)}</th>`).join('')}<th>Puntaje</th></tr></thead>
-        <tbody>${ord.map((p, n) => `<tr><td class="text-body-secondary">${n + 1}</td><td><a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none"><b>${esc(p.codigo)}</b></a> <span class="small">${esc(p.nombre)}</span></td>
+        <tbody>${ord.map((p, n) => `<tr><td class="text-body-secondary">${n + 1}</td><td>${PM.proyCelda(p)}</td>
           <td class="small">${esc(p.distribucion || '—')}</td>${crit.map((c) => { const v = p.puntajes[c.id]; return `<td class="text-center" title="${esc(p.auto?.[c.id] || '')}"><span class="badge rounded-pill text-bg-${tonoP(v)}">${v ?? '—'}</span></td>`; }).join('')}
           <td style="min-width:130px"><div class="d-flex gap-2 align-items-center"><div class="progress flex-grow-1" style="height:6px"><div class="progress-bar" style="width:${p.prioridad || 0}%"></div></div><b class="small">${pts(p.prioridad)}</b></div></td></tr>`).join('')}</tbody></table></div></div>`;
   }

@@ -73,7 +73,7 @@ DW.ready.then(async (me) => {
     const fila = (id, r) => {
       const its = por.get(id), viejo = its.map((x) => x.fecha).filter(Boolean).sort()[0];
       const chips = Object.keys(TIPOS).filter((t) => its.some((x) => x.tipo === t)).map((t) => `<span class="badge rounded-pill text-bg-light border me-1" title="${TIPOS[t][0]}"><i class="bi ${TIPOS[t][1]} me-1"></i>${its.filter((x) => x.tipo === t).length} ${TIPOS[t][0].toLowerCase()}</span>`).join('');
-      return `<tr data-pid="${id}" style="cursor:pointer"><td>${r ? `<b>${esc(r.codigo)}</b> <span class="small">${esc(r.nombre)}</span>` : '<span class="text-body-secondary">Sin proyecto (documentos generales)</span>'}</td>
+      return `<tr data-pid="${id}" style="cursor:pointer"><td>${r ? PM.proyCelda(r, { link: false }) : '<span class="text-body-secondary">Sin proyecto (documentos generales)</span>'}</td>
         <td>${esc(r?.plataforma || '—')}</td><td>${r ? (r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || ini(p.nombre))}</span>`).join(' ') || '—') : '—'}</td>
         <td>${r ? `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(L.estados[r.estado_flujo])}</span>` : ''}</td>
         <td>${chips}</td><td class="small text-nowrap" data-order="${esc(viejo || '')}">${viejo ? C.day(viejo) : '—'}</td>
@@ -90,7 +90,7 @@ DW.ready.then(async (me) => {
     const its = () => A.d.items.filter((x) => (pid ? x.proyecto_id === pid : !L.rows.some((y) => y.id === x.proyecto_id)));
     const puede = d.puede_aprobar && !RO;
     const { el, m } = modal(`<div class="modal-header border-0 pb-0"><div class="min-w-0"><div class="small text-body-secondary">${r ? `${esc(r.plataforma || 'Sin plataforma')} · PM ${esc(r.pms.map((p) => p.nombre).join(', ') || '—')}` : 'Documentos generales'}</div>
-        <h2 class="modal-title h5 mb-0">${r ? `${esc(r.codigo)} · ${esc(r.nombre)}` : 'Sin proyecto'}</h2>${r ? `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(L.estados[r.estado_flujo])}</span> <a class="small ms-2" href="/staff/proyectos.html#p=${pid}">Abrir la ficha del proyecto</a>` : ''}</div>
+        <h2 class="modal-title h5 mb-0">${r ? `${esc(r.nombre)}<div class="small fw-normal text-body-secondary">${PM.proyMeta(r).map(esc).join(' · ')}</div>` : 'Sin proyecto'}</h2>${r ? `<span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(L.estados[r.estado_flujo])}</span> <a class="small ms-2" href="/staff/proyectos.html#p=${pid}">Abrir la ficha del proyecto</a>` : ''}</div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
       <div class="modal-body" data-items></div>`, { size: 'modal-xl modal-dialog-scrollable' });
     const host = el.querySelector('[data-items]');

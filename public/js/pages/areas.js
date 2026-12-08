@@ -16,7 +16,7 @@
   const tono = (v) => (v == null ? '' : v >= 90 ? 'text-success' : v >= 70 ? 'text-warning-emphasis' : 'text-danger');
   const ini = (n) => { const w = String(n || '').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return !w.length ? '???' : w.length >= 3 ? w[0][0] + w[1][0] + w[2][0] : w.length === 2 ? (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X') : w[0].slice(0, 3).padEnd(3, 'X'); };
   const pms = (r) => (r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || ini(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>');
-  const proy = (r) => `<a href="/staff/proyectos.html#p=${r.id}" class="text-decoration-none"><b>${esc(r.codigo)}</b></a> <span class="small">${esc(r.nombre)}</span>`;
+  const proy = (r) => PM.proyCelda(r);
   // Un proyecto cuenta en un año si ese año está entre su inicio y su fin (o es su año)
   const enAnio = (r, a) => { if (!a) return true; const y = Number(a), i = Number(String(r.fecha_inicio || '').slice(0, 4)) || r.anio, fn = Number(String(r.fecha_fin || '').slice(0, 4)) || i; return i ? i <= y && y <= fn : r.anio === y; };
 

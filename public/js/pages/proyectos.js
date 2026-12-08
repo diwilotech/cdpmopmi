@@ -64,10 +64,9 @@ DW.ready.then(async (me) => {
     if (!rows.length) { host.innerHTML = `<div class="dw-card text-center text-body-secondary py-4"><i class="bi bi-kanban fs-2 d-block mb-2"></i>${datos.rows.length ? 'Ningún proyecto coincide con los filtros.' : 'Aún no hay proyectos. Usa «Añadir nuevo proyecto».'}</div>`; return; }
     const opciones = (r) => Object.entries(datos.estados).map(([k, l]) => `<option value="${k}" ${k === r.estado_flujo ? 'selected' : ''}>${l}</option>`).join('');
     host.innerHTML = `<div class="dw-card p-0"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0 pm-lista">
-      <thead><tr><th>Fecha creación</th><th>Año</th><th>Proyecto</th><th>Código</th><th>Plataforma · estado</th><th>PMs · ejecución</th><th class="text-end">Acciones</th></tr></thead>
+      <thead><tr><th>Proyecto</th><th>Plataforma · estado</th><th>PMs · ejecución</th><th class="text-end">Acciones</th></tr></thead>
       <tbody>${rows.map((r) => `<tr data-id="${r.id}">
-        <td class="small text-nowrap" data-order="${esc(r.creado || '')}">${esc(r.creado ? C.day(r.creado.slice(0, 10)) : '—')}</td><td>${r.anio || '—'}</td>
-        <td><a href="#p=${r.id}" class="fw-semibold text-decoration-none" data-ir>${esc(r.nombre)}</a></td><td class="small">${esc(r.codigo)}</td>
+        <td data-order="${esc(r.nombre)}">${PM.proyCelda(r, { href: `#p=${r.id}`, attrs: 'data-ir' })}</td>
         <td data-order="${esc(r.plataforma || '')}"><div class="small fw-semibold">${esc(r.plataforma || '—')}</div><span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(datos.estados[r.estado_flujo])}</span></td>
         <td class="text-nowrap" data-order="${r.avance ?? -1}">${r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || iniciales(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>'}
           <div class="small fw-semibold mt-1" style="color:${r.avance == null ? 'var(--bs-secondary-color)' : r.avance >= 70 ? '#16a34a' : r.avance >= 30 ? '#0d6efd' : '#d97706'}">${r.avance == null ? 'Sin avance' : `Ejecución ${r.avance}%`}</div></td>
