@@ -67,6 +67,17 @@ export function routes(r) {
     return json({ ok: true, estado });
   });
 
+  // Resumen para el análisis de Ejecución: equipo (PM, internos, externos y proveedores con sus fechas) y entregables/calidad por proyecto
+  r.get('/api/ejecucion/resumen', `tenant:${MOD}`, async (c) => {
+    const B = c.businessId;
+    const [pms, recursos, ents] = await Promise.all([
+      all(c.env, "SELECT x.proyecto_id, u.id user_id, COALESCE(NULLIF(u.name, ''), u.email) nombre, u.email correo, p.fecha_inicio desde, p.fecha_fin hasta FROM pm_proyecto_pms x JOIN users u ON u.id = x.user_id JOIN pm_proyectos p ON p.id = x.proyecto_id AND p.business_id = x.business_id WHERE x.business_id = ?", B),
+      all(c.env, 'SELECT r.proyecto_id, r.nombre, r.rol, r.tipo, r.correo, r.dedicacion, COALESCE(r.desde, p.fecha_inicio) desde, COALESCE(r.hasta, p.fecha_fin) hasta FROM pm_recursos r JOIN pm_proyectos p ON p.id = r.proyecto_id AND p.business_id = r.business_id WHERE r.business_id = ?', B),
+      all(c.env, "SELECT proyecto_id, fase, estado, calidad, COUNT(*) n FROM pm_entregables WHERE business_id = ? AND estado <> 'no_aplica' GROUP BY proyecto_id, fase, estado, calidad", B),
+    ]);
+    return json({ equipo: [...pms.map((x) => ({ ...x, tipo: 'pm', rol: 'PM', dedicacion: null })), ...recursos], entregables: ents });
+  });
+
   r.get('/api/ejecucion/tablero', `tenant:${MOD}`, async (c) => {
     const pid = Number(c.url.searchParams.get('proyecto')) || null;
     const w = pid ? ' AND proyecto_id = ?' : '', a = pid ? [c.businessId, pid] : [c.businessId];
