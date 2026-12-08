@@ -37,15 +37,11 @@
   const durDias = (t) => (t.inicio && t.fin ? Math.round((Date.parse(t.fin) - Date.parse(t.inicio)) / 86400000) + 1 : 0);
 
   const st = document.createElement('style');
-  st.textContent = `.pmf{display:grid;grid-template-columns:210px minmax(0,1fr) 270px;gap:14px;align-items:start}
+  st.textContent = `.pmf{display:grid;grid-template-columns:210px minmax(0,1fr);gap:14px;align-items:start}
 .pmf-nav{position:sticky;top:8px;background:var(--bs-body-bg);border:1px solid var(--bs-border-color);border-radius:14px;padding:8px}
 .pmf-nav .g{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--bs-secondary-color);font-weight:700;margin:10px 8px 4px}
 .pmf-nav button{display:flex;gap:8px;align-items:center;width:100%;border:0;background:none;text-align:left;padding:6px 10px;border-radius:9px;font-size:.88rem;color:inherit}
 .pmf-nav button:hover{background:rgba(var(--bs-body-color-rgb),.05)}.pmf-nav button.on{background:var(--dw-p,#4f46e5);color:#fff}
-.pmf-hist{position:sticky;top:8px;border:1px solid var(--bs-border-color);border-radius:14px;overflow:hidden;background:var(--bs-body-bg)}
-.pmf-hist h3{font-size:.9rem;margin:0;padding:10px 12px;background:var(--dw-p,#4f46e5);color:#fff}
-.pmf-hist .it{padding:9px 12px;border-bottom:1px solid var(--bs-border-color);font-size:.8rem}.pmf-hist .it b{color:var(--dw-p,#4f46e5)}
-.pmf-hist .scroll{max-height:70vh;overflow:auto}
 .pmf-info{display:grid;grid-template-columns:1fr 1fr;gap:2px 20px;font-size:.84rem;margin:6px 0 12px}.pmf-info span{color:var(--bs-secondary-color)}
 .pmf-sec{font-size:.86rem;color:var(--bs-secondary-color);margin-bottom:12px}.pmf-sec h3{font-size:1rem;color:var(--bs-body-color);margin:0 0 4px}
 .pmf-card{border:1px solid var(--bs-border-color);border-radius:12px;margin-bottom:14px;overflow:hidden;background:var(--bs-body-bg)}
@@ -61,7 +57,7 @@
 .pmf-flujo{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}.pmf-flujo .paso{flex:1 1 180px;border:1px solid var(--bs-border-color);border-radius:10px;padding:8px 10px;font-size:.8rem}
 .pmf-flujo .paso b{display:block;margin-bottom:4px;color:var(--dw-p,#4f46e5)}.pmf-flujo .paso div{display:flex;gap:6px;align-items:center}
 .pmf-rg textarea{font-size:.78rem}.pmf-rg td{vertical-align:top;font-size:.78rem}.pmf-rg .input-group-text{font-size:.72rem;min-width:84px}
-@media(max-width:1199px){.pmf{grid-template-columns:200px minmax(0,1fr)}.pmf-hist{grid-column:1/-1;position:static}}
+
 @media(max-width:767px){.pmf{grid-template-columns:1fr}.pmf-nav{position:static;display:flex;gap:4px;overflow-x:auto;padding:6px}.pmf-nav .g{display:none}.pmf-nav button{white-space:nowrap;width:auto}.pmf-info{grid-template-columns:1fr}}`;
   document.head.appendChild(st);
 
@@ -91,8 +87,7 @@
             <div><span>Año:</span> ${esc(String(p.fecha_inicio || '').slice(0, 4) || '—')}</div><div><span>Método / Costo / Tiempo:</span> ${p.peso_metodo}% / ${p.peso_costo}% / ${p.peso_tiempo}%</div>
             <div><span>PM:</span> ${f.pms.length ? f.pms.map((x) => esc(x.nombre)).join(', ') : '<span class="text-danger">sin PM</span>'}</div><div><span>Tipo de inversión:</span> ${esc(p.tipo_inversion || '—')}</div></div>
           ${!f.editable ? '<div class="alert alert-light small py-2"><i class="bi bi-eye me-1"></i>Puedes ver este proyecto. Para cambiarlo, pide a uno de sus PM o a un administrador que te agregue como PM.</div>' : ''}
-          <div data-cuerpo></div></div>
-        <aside class="pmf-hist" aria-label="Historial de aprobaciones"><h3><i class="bi bi-clock-history me-1"></i>Historial de aprobaciones</h3><div class="scroll" data-apr></div></aside></div>`;
+          <div data-cuerpo></div></div></div>`;
       host.querySelector('[data-volver]')?.addEventListener('click', volver);
       host.querySelector('[data-g-estado]')?.addEventListener('click', async () => {
         const nuevo = host.querySelector('[data-estado]').value;
@@ -105,10 +100,6 @@
       host.querySelector('[data-prog]').addEventListener('click', () => PM.progreso(id));
       host.querySelector('[data-informe]').addEventListener('click', () => PM.informe(f));
       host.querySelectorAll('[data-sec]').forEach((b) => b.addEventListener('click', () => ir(b.dataset.sec)));
-      host.querySelector('[data-apr]').innerHTML = f.aprobaciones.length ? f.aprobaciones.map((a) => `<div class="it"><div class="d-flex justify-content-between gap-2"><b>${esc(T_APR[a.tipo] || a.tipo)}</b><span class="text-body-secondary">${esc(fecha(a.ts))}</span></div>
-        <div>${esc(a.titulo || '')}</div><div class="text-body-secondary">${esc(a.autor || '')}${a.rol ? ` · ${esc(a.rol.replace(/_/g, ' '))}` : ''}</div>${a.nota ? `<div><span class="text-primary">Comentario:</span> ${esc(a.nota)}</div>` : ''}
-        <div class="mt-1">Estado: ${a.decision === 'aprobado' ? '<span class="badge text-bg-success">Aprobado</span>' : a.decision === 'rechazado' ? '<span class="badge text-bg-danger">Rechazado</span>' : `<span class="badge text-bg-info">${esc(a.decision)}</span>`}</div></div>`).join('')
-        : '<div class="it text-body-secondary">Aún no hay decisiones sobre este proyecto. Las aprobaciones de la Central quedan aquí.</div>';
     }
     async function refrescar() { await cargar(); await PM.lista(true); pintarMarco(); await seccion(sec); }
     function ir(k) {
@@ -363,27 +354,16 @@
       });
     }
 
-    // ---------- Planeación: Gantt; al elegir una tarea se ve y se avanza en el encabezado ----------
-    let tareaSel = null;
+    // ---------- Planeación: Gantt; al elegir una tarea se abre su ventana para editarla ----------
     const PASOS = [[0, 'Inbox'], [20, '20%'], [40, '40%'], [60, '60%'], [80, '80%'], [100, 'Finalizado']];
     async function planeacion(cuerpo) {
       cuerpo.innerHTML = cab('bi-calendar3', 'Planeación y cronograma', 'Visualiza el cronograma completo del proyecto, los hitos clave y la asignación de recursos. Establece fechas límite, dependencias entre tareas y responsables para que el proyecto avance según lo previsto.')
-        + '<div data-sel></div>' + tarjeta('<i class="bi bi-bar-chart-steps me-1"></i>Gráfico de Gantt · Planificación', '#1f2937', '<div data-g></div>', { pie: 'Arrastra las barras para mover, estira sus bordes, une tareas con el punto y elige una tarea para avanzarla arriba.' }) + '<h3 class="h6">Listado de tareas</h3><div data-t></div>';
-      const sel = cuerpo.querySelector('[data-sel]');
-      const pintarSel = () => {
-        const t = tareaSel && f.tareas.find((x) => x.id === tareaSel);
-        if (!t) { sel.innerHTML = '<div class="pmf-tarea small text-body-secondary"><i class="bi bi-hand-index me-1"></i>Elige una tarea en el Gantt para ver su información y avanzarla aquí.</div>'; return; }
-        const av = t.estado === 'hecha' ? 100 : t.avance || 0;
-        sel.innerHTML = `<div class="pmf-tarea"><div class="d-flex flex-wrap justify-content-between gap-2 mb-2"><div><div class="fw-semibold">${esc(t.nombre)}${t.hito ? ' <span class="badge text-bg-warning">Hito</span>' : ''}</div>
-          <div class="small text-body-secondary">${t.grupo ? `${esc(t.grupo)} · ` : ''}${C.day(t.inicio)} → ${C.day(t.fin)} · ${durDias(t)} días · ${esc(t.responsable || 'Sin responsable')}${t.depende_de ? ` · depende de «${esc(f.tareas.find((x) => x.id === t.depende_de)?.nombre || '')}»` : ''}</div></div>
-          <div class="d-flex gap-2 align-items-center"><div class="progress" style="width:140px;height:10px" role="progressbar" aria-valuenow="${av}" aria-valuemin="0" aria-valuemax="100" aria-label="Avance"><div class="progress-bar" style="width:${av}%"></div></div><b>${av}%</b>${ed() ? '<button class="btn btn-sm btn-outline-secondary" data-edt><i class="bi bi-pencil me-1"></i>Editar</button>' : ''}</div></div>
-          <div class="pmf-steps">${PASOS.map(([v, l]) => `<button class="btn btn-sm ${av === v ? 'btn-primary' : av > v ? 'btn-outline-primary' : 'btn-outline-secondary'}" data-av="${v}" ${ed() ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`;
-        sel.querySelectorAll('[data-av]').forEach((b) => b.addEventListener('click', () => avanzar(t, Number(b.dataset.av))));
-        sel.querySelector('[data-edt]')?.addEventListener('click', () => tt.edit(t));
-      };
+        + tarjeta('<i class="bi bi-bar-chart-steps me-1"></i>Gráfico de Gantt · Planificación', '#1f2937', '<div data-g></div>', { botones: btnH('data-nueva-t', 'bi-plus-lg', 'Nueva tarea'), pie: 'Arrastra las barras para mover, estira sus bordes, une tareas con el punto y haz clic en una tarea para editarla.' })
+        + '<div data-t hidden></div>';
+      // La tabla de tareas no se muestra: solo da la ventana de crear y editar
       const tt = await PM.tabla(cuerpo.querySelector('[data-t]'), 'tareas', { proyectoId: id, editable: ed(), onChanged: refrescar, extra: { tareas: f.tareas } });
-      PM.gantt(cuerpo.querySelector('[data-g]'), f.tareas, { editable: ed(), onOpen: (x) => { tareaSel = x.id; pintarSel(); sel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, onChanged: async () => { await cargar(); tt.load(); pintarSel(); } });
-      pintarSel();
+      cuerpo.querySelector('[data-nueva-t]')?.addEventListener('click', () => tt.edit(null));
+      PM.gantt(cuerpo.querySelector('[data-g]'), f.tareas, { editable: ed(), onOpen: (x) => { if (ed()) tt.edit(x); }, onChanged: async () => { await cargar(); } });
     }
     async function avanzar(t, v) {
       await guardar(() => api(`/api/planificacion/tareas/${t.id}`, { method: 'PATCH', body: { avance: v, estado: v >= 100 ? 'hecha' : v > 0 ? 'en_curso' : 'pendiente' } }), `Avance: ${v}%`);

@@ -30,6 +30,7 @@
 
   const st = document.createElement('style');
   st.textContent = `.pm-sem{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.85rem}.pm-sem i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.pm-modal-ancho{max-width:min(1500px,96vw)}
 .pm-gantt{display:grid;grid-template-columns:minmax(140px,32%) 1fr;font-size:.82rem;border:1px solid var(--bs-border-color);border-radius:12px;overflow:hidden}
 .pm-gantt .h{background:rgba(var(--bs-body-color-rgb),.04);padding:6px 10px;font-weight:600;border-bottom:1px solid var(--bs-border-color)}
 .pm-gantt .g{grid-column:1/-1;padding:6px 10px;font-weight:600;background:rgba(var(--bs-body-color-rgb),.03);border-bottom:1px solid var(--bs-border-color)}
@@ -475,7 +476,7 @@
 
   // ---------- ventana «Progreso del proyecto» (vista rápida, como en la versión original) ----------
   async function progreso(id, { abrir } = {}) {
-    const { el, m } = modal('<div class="modal-header"><h2 class="modal-title h5" data-t>Progreso del proyecto</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body" data-b><div class="text-body-secondary">Cargando…</div></div><div class="modal-footer" data-pie></div>', { size: 'modal-xl modal-dialog-scrollable' });
+    const { el, m } = modal('<div class="modal-header"><h2 class="modal-title h5" data-t>Progreso del proyecto</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body" data-b><div class="text-body-secondary">Cargando…</div></div><div class="modal-footer" data-pie></div>', { size: 'modal-xl modal-dialog-scrollable pm-modal-ancho' });
     let f;
     try { f = await api(`/api/proyectos/${id}/ficha`); } catch (x) { el.querySelector('[data-b]').innerHTML = `<div class="text-danger">${esc(x.message)}</div>`; return; }
     const p = f.proyecto, i = f.ind || {}, hoy = C.todayCo();
