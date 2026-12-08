@@ -70,7 +70,7 @@ export default async function ({ check, newBusiness, newMember }) {
   await A.app(`/api/proyectos/proyectos/${pid}`, { method: 'PATCH', body: { objetivo_id: ob.data.id } });
   const pr = await A.app(`/api/estrategia/priorizar/${pid}`, { method: 'PUT', body: { puntajes: Object.fromEntries(cat.criterio.map((c) => [c.id, 5])) } });
   const et = (await A.app('/api/estrategia/tablero')).data;
-  check('Estrategia: priorización ponderada y objetivo con su proyecto', pr.data.prioridad === 100 && et.ranking[0].id === pid && et.objetivos[0].proyectos === 1);
+  check('Estrategia: priorización ponderada y objetivo con su proyecto', pr.data.prioridad > 0 && et.ranking.find((x) => x.id === pid)?.puntajes[cat.criterio.find((c) => /alineaci/i.test(c.nombre)).id] === 5 && et.objetivos[0].proyectos === 1);
 
   // Cierre: evaluación financiera, beneficios, lecciones, acta
   const ev = await A.app('/api/cierre/evaluaciones', { method: 'POST', body: { proyecto_id: pid, nombre: 'Caso base', inversion: 1000, tasa: 10, flujos: [500, 500, 500] } });

@@ -7,7 +7,7 @@
 import { json, readJson, HttpError } from '../lib/http.js';
 import { crud, all, one } from '../lib/crud.js';
 import { audit } from '../lib/audit.js';
-import { ACTIVOS, parse, prioridad, indicadores, historial, asegurarCatalogo } from '../lib/pmo.js';
+import { ACTIVOS, parse, prioridad, indicadores, historial, asegurarCatalogo, puntajesAuto, autoDe } from '../lib/pmo.js';
 
 const MOD = 'estrategia';
 
@@ -38,14 +38,26 @@ export function routes(r) {
       indicadores(c.env, c.businessId),
     ]);
     const I = (p) => ind.get(p.id) || {};
+    // Priorización: los criterios automáticos salen de la información del proyecto; se guarda el puntaje si cambió
+    const criterios = crit.filter((x) => x.tipo === 'criterio').map((x) => ({ ...x, auto: autoDe(x.nombre) }));
+    const AU = await puntajesAuto(c.env, c.businessId, proys, ind);
+    const cambios = [];
+    for (const p of proys) {
+      const man = parse(p.puntajes, {}), a = AU.get(p.id), fin = { ...man }, det = {};
+      for (const k of criterios) if (k.auto) { const [v, txt] = a[k.auto]; det[k.id] = txt; if (v == null) delete fin[k.id]; else fin[k.id] = v; }
+      p.puntajes = fin; p.auto = det;
+      const pr = prioridad(criterios, fin);
+      if (pr !== p.prioridad) { p.prioridad = pr; cambios.push(c.env.DB.prepare('UPDATE pm_proyectos SET prioridad = ? WHERE id = ? AND business_id = ?').bind(pr, p.id, c.businessId)); }
+    }
+    if (cambios.length) await c.env.DB.batch(cambios);
     const vivos = proys.filter((p) => p.estado !== 'cancelado');
     const de = (f) => vivos.filter(f);
     const prom = (arr) => { const v = arr.map((p) => I(p).avance_real).filter((x) => x != null); return v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length) : null; };
     return json({
-      criterios: crit.filter((x) => x.tipo === 'criterio'), plataformas: crit.filter((x) => x.tipo === 'plataforma'), tipos_inversion: crit.filter((x) => x.tipo === 'tipo_inversion'),
+      criterios, plataformas: crit.filter((x) => x.tipo === 'plataforma'), tipos_inversion: crit.filter((x) => x.tipo === 'tipo_inversion'),
       objetivos: objs.map((o) => { const ps = de((p) => p.objetivo_id === o.id); return { ...o, proyectos: ps.length, activos: ps.filter((p) => ACTIVOS.includes(p.estado)).length, presupuesto: ps.reduce((s, p) => s + (I(p).bac || 0), 0), avance_proyectos: prom(ps) }; }),
       portafolios: ports.map((x) => { const ps = de((p) => p.portafolio_id === x.id || p.programa_id === x.id); return { ...x, proyectos: ps.length, comprometido: ps.reduce((s, p) => s + (I(p).bac || 0), 0), ejecutado: ps.reduce((s, p) => s + (I(p).ac || 0), 0), avance_proyectos: prom(ps), salud: (() => { const v = ps.map((p) => I(p).salud).filter((y) => y != null); return v.length ? Math.round(v.reduce((s, y) => s + y, 0) / v.length) : null; })() }; }),
-      ranking: vivos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, presupuesto: I(p).bac, objetivo_id: p.objetivo_id, portafolio_id: p.portafolio_id, programa_id: p.programa_id, plataforma_id: p.plataforma_id, tipo_inversion_id: p.tipo_inversion_id, distribucion: p.distribucion, avance: I(p).avance_real ?? null, salud: I(p).salud ?? null, prioridad: p.prioridad, puntajes: parse(p.puntajes, {}) }))
+      ranking: vivos.map((p) => ({ id: p.id, codigo: p.codigo, nombre: p.nombre, estado: p.estado, presupuesto: I(p).bac, objetivo_id: p.objetivo_id, portafolio_id: p.portafolio_id, programa_id: p.programa_id, plataforma_id: p.plataforma_id, tipo_inversion_id: p.tipo_inversion_id, distribucion: p.distribucion, avance: I(p).avance_real ?? null, salud: I(p).salud ?? null, prioridad: p.prioridad, puntajes: p.puntajes, auto: p.auto }))
         .sort((a, b) => (b.prioridad ?? -1) - (a.prioridad ?? -1)),
       sin_objetivo: de((p) => !p.objetivo_id && p.estado !== 'cerrado').length,
     });
@@ -57,15 +69,18 @@ export function routes(r) {
     if (!p) throw new HttpError(404, 'Proyecto no encontrado');
     const { puntajes } = await readJson(c.req);
     if (!puntajes || typeof puntajes !== 'object' || Array.isArray(puntajes)) throw new HttpError(400, 'Puntajes no válidos');
-    const crit = await all(c.env, "SELECT id, peso, activo FROM pm_catalogos WHERE business_id = ? AND tipo = 'criterio'", c.businessId);
-    const ids = new Set(crit.map((x) => x.id)), limpio = {};
+    const crit = await all(c.env, "SELECT id, nombre, peso, activo FROM pm_catalogos WHERE business_id = ? AND tipo = 'criterio'", c.businessId);
+    const ids = new Set(crit.filter((x) => !autoDe(x.nombre)).map((x) => x.id)), limpio = {};
     for (const [k, v] of Object.entries(puntajes)) {
       const n = Number(v);
       if (!ids.has(Number(k))) continue;
       if (!(n >= 0 && n <= 5)) throw new HttpError(400, 'Cada puntaje va de 0 a 5');
       limpio[Number(k)] = n;
     }
-    const pr = prioridad(crit, limpio);
+    const todos = await all(c.env, 'SELECT id, estado FROM pm_proyectos WHERE business_id = ?', c.businessId);
+    const a = (await puntajesAuto(c.env, c.businessId, todos, await indicadores(c.env, c.businessId))).get(id), fin = { ...limpio };
+    for (const k of crit) { const au = autoDe(k.nombre); if (au && a[au][0] != null) fin[k.id] = a[au][0]; }
+    const pr = prioridad(crit, fin);
     await c.env.DB.prepare('UPDATE pm_proyectos SET puntajes = ?, prioridad = ?, updated_at = ? WHERE id = ? AND business_id = ?').bind(JSON.stringify(limpio), pr, Date.now(), id, c.businessId).run();
     await historial(c, id, `Priorización: ${pr ?? '—'} puntos`, 'bi-sort-down');
     await audit(c, `Priorizó «${p.nombre}»`, { modulo: MOD });

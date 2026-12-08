@@ -334,3 +334,54 @@ export async function asegurarCatalogo(env, businessId) {
     env.DB.prepare('INSERT INTO pm_catalogos (business_id, tipo, nombre, detalle, peso, fase, orden, activo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
       .bind(businessId, tipo, nombre, detalle, peso, fase, i, t, t)));
 }
+
+// ---------- Priorización automática ----------
+// Cuatro criterios se califican solos (0–5) con la información del proyecto; los demás (p. ej. Alineación estratégica) los califica la PMO.
+//   Retorno financiero  ← última evaluación financiera (TIR anual; payback más largo que el periodo = 1)
+//   Urgencia            ← riesgo de oportunidad perdida más alto (nivel 0–100 = probabilidad × impacto)
+//   Riesgo (menor mejor)← riesgos abiertos y riesgos altos del proyecto
+//   Capacidad           ← tiene PM, carga de sus PM (proyectos activos), equipo o cronograma y si va atrasado (SPI)
+export const CRITERIOS_AUTO = [['retorno', /retorno|financ/i], ['urgencia', /urgen/i], ['riesgo', /riesgo/i], ['capacidad', /capacidad|ejecu/i]];
+export const autoDe = (nombre) => CRITERIOS_AUTO.find(([, re]) => re.test(nombre || ''))?.[0] || null;
+
+export async function puntajesAuto(env, businessId, proys, ind) {
+  const B = businessId;
+  const [fin, opo, pms, rec, tar] = await Promise.all([
+    all(env, 'SELECT proyecto_id, tir, vpn, payback_meses, periodo_meses FROM pm_financiera WHERE business_id = ? ORDER BY fecha DESC, id DESC', B),
+    all(env, 'SELECT proyecto_id, MAX(nivel) nivel FROM pm_oportunidad WHERE business_id = ? GROUP BY proyecto_id', B),
+    all(env, 'SELECT proyecto_id, user_id FROM pm_proyecto_pms WHERE business_id = ?', B),
+    all(env, 'SELECT proyecto_id, COUNT(*) n FROM pm_recursos WHERE business_id = ? GROUP BY proyecto_id', B),
+    all(env, 'SELECT proyecto_id, COUNT(*) n FROM pm_tareas WHERE business_id = ? GROUP BY proyecto_id', B),
+  ]);
+  const F = new Map(); for (const f of fin) if (!F.has(f.proyecto_id)) F.set(f.proyecto_id, f);
+  const O = new Map(opo.map((x) => [x.proyecto_id, x.nivel]));
+  const R = new Map(rec.map((x) => [x.proyecto_id, x.n])), T = new Map(tar.map((x) => [x.proyecto_id, x.n]));
+  const activos = new Set(proys.filter((p) => ACTIVOS.includes(p.estado) || p.estado === 'propuesta').map((p) => p.id));
+  const carga = new Map(); for (const x of pms) if (activos.has(x.proyecto_id)) carga.set(x.user_id, (carga.get(x.user_id) || 0) + 1);
+  const pmsDe = new Map(); for (const x of pms) { if (!pmsDe.has(x.proyecto_id)) pmsDe.set(x.proyecto_id, []); pmsDe.get(x.proyecto_id).push(x.user_id); }
+  const out = new Map();
+  for (const p of proys) {
+    const r = {};
+    const f = F.get(p.id);
+    if (f) {
+      const v = f.payback_meses && f.periodo_meses && f.payback_meses > f.periodo_meses ? 1 : f.tir == null ? (f.vpn > 0 ? 2 : 1) : f.tir >= 50 ? 5 : f.tir >= 30 ? 4 : f.tir >= 15 ? 3 : f.tir > 0 ? 2 : 1;
+      r.retorno = [v, `TIR ${f.tir ?? '—'}% · payback ${f.payback_meses ?? '—'} de ${f.periodo_meses ?? '—'} meses`];
+    } else r.retorno = [null, 'Sin evaluación financiera'];
+    const n = O.get(p.id);
+    r.urgencia = n == null ? [null, 'Sin riesgo de oportunidad perdida'] : [n >= 60 ? 5 : n >= 40 ? 4 : n >= 20 ? 3 : n > 0 ? 2 : 1, `Oportunidad perdida: nivel ${n}`];
+    const i = ind.get(p.id) || {}, ab = i.riesgos_abiertos || 0, al = i.riesgos_altos || 0;
+    r.riesgo = [al >= 2 ? 1 : al === 1 ? 2 : ab >= 5 ? 3 : ab >= 1 ? 4 : 5, ab ? `${ab} riesgo(s) abierto(s), ${al} alto(s)` : 'Sin riesgos abiertos'];
+    const us = pmsDe.get(p.id) || [];
+    if (!us.length) r.capacidad = [1, 'Sin PM asignado'];
+    else {
+      const c = Math.min(...us.map((u) => carga.get(u) || 0)), motivos = [`PM con ${c} proyecto(s) activos`];
+      let v = 5;
+      if (c > 8) v -= 2; else if (c > 5) v -= 1;
+      if (!R.get(p.id) && !T.get(p.id)) { v -= 1; motivos.push('sin equipo ni cronograma'); }
+      if (i.spi != null && i.spi < 0.9) { v -= 1; motivos.push(`atrasado (SPI ${i.spi})`); }
+      r.capacidad = [Math.max(1, v), motivos.join(' · ')];
+    }
+    out.set(p.id, r);
+  }
+  return out;
+}

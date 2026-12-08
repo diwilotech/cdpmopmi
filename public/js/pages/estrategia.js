@@ -95,16 +95,23 @@ DW.ready.then(async (me) => {
   }
 
   function priorizacion(el) {
-    const crit = t.criterios.filter((c) => c.activo);
-    el.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Ranking de priorización</h3><div class="sub">Puntaje ponderado 0–100 con los criterios de la sección 5</div><div data-r></div></div>
-      <div class="dv-p"><h3>Criterios y pesos</h3><div class="sub">Se editan en la sección 5</div>${crit.map((c) => `<div class="d-flex small mb-1"><span class="flex-grow-1">${esc(c.nombre)}</span><b>${c.peso || 0}%</b></div>`).join('') || '<p class="small">Sin criterios.</p>'}</div></div>
-      <div class="dw-card p-0 p-md-2"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr><th>Proyecto</th><th>Estado</th><th>Presupuesto</th>${crit.map((c) => `<th class="small">${esc(c.nombre)}</th>`).join('')}<th>Puntaje</th><th></th></tr></thead>
-      <tbody>${t.ranking.map((p) => `<tr data-id="${p.id}"><td data-label="Proyecto" class="dw-td-main"><a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none"><b>${esc(p.codigo)}</b></a> ${esc(p.nombre)}</td><td data-label="Estado">${PM.estado(p.estado)}</td><td data-label="Presupuesto">${PM.money(p.presupuesto)}</td>
-        ${crit.map((c) => `<td data-label="${esc(c.nombre)}">${RO ? (p.puntajes[c.id] ?? '—') : `<select class="form-select form-select-sm" data-c="${c.id}" style="width:70px">${['', 0, 1, 2, 3, 4, 5].map((v) => `<option ${String(p.puntajes[c.id] ?? '') === String(v) ? 'selected' : ''}>${v}</option>`).join('')}</select>`}</td>`).join('')}
-        <td data-label="Puntaje"><b>${p.prioridad != null ? String(p.prioridad).replace('.', ',') : '—'}</b></td><td>${RO ? '' : '<button class="btn btn-sm btn-primary" data-g>Guardar</button>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+    const crit = t.criterios.filter((c) => c.activo), manuales = crit.filter((c) => !c.auto);
+    const celda = (p, c) => {
+      const v = p.puntajes[c.id];
+      if (c.auto) return `<td data-label="${esc(c.nombre)}" class="text-center" title="${esc(p.auto[c.id] || '')}">${v != null ? `<span class="badge rounded-pill text-bg-${v >= 4 ? 'success' : v >= 3 ? 'warning' : 'danger'}">${v}</span>` : '<span class="small text-body-secondary">sin datos</span>'}<div class="pe-mini text-truncate" style="max-width:150px">${esc(p.auto[c.id] || '')}</div></td>`;
+      return `<td data-label="${esc(c.nombre)}">${RO ? (v ?? '—') : `<select class="form-select form-select-sm" data-c="${c.id}" style="width:70px">${['', 0, 1, 2, 3, 4, 5].map((x) => `<option ${String(v ?? '') === String(x) ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</td>`;
+    };
+    el.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Ranking de priorización</h3><div class="sub">Puntaje ponderado 0–100</div><div data-r></div></div>
+      <div class="dv-p"><h3>Criterios y pesos</h3><div class="sub">Los marcados <span class="badge text-bg-info">auto</span> se calculan solos con la información de cada proyecto</div>
+        ${crit.map((c) => `<div class="d-flex small mb-1 gap-1"><span class="flex-grow-1">${esc(c.nombre)} ${c.auto ? '<span class="badge text-bg-info">auto</span>' : ''}</span><b>${c.peso || 0}%</b></div>`).join('') || '<p class="small">Sin criterios: agrégalos en la sección 5.</p>'}
+        <div class="pe-mini mt-2"><b>Retorno financiero:</b> TIR y payback de la evaluación financiera · <b>Urgencia:</b> riesgo de oportunidad perdida · <b>Riesgo:</b> riesgos abiertos y altos (menos riesgo, más puntos) · <b>Capacidad:</b> PM asignado, su carga de proyectos, equipo o cronograma y si va atrasado.${manuales.length ? ` Los demás (${manuales.map((c) => esc(c.nombre)).join(', ')}) los califica la PMO.` : ''}</div></div></div>
+      <div class="dw-card p-0 p-md-2"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr><th>#</th><th>Proyecto</th><th>Estado</th>${crit.map((c) => `<th class="small">${esc(c.nombre)}${c.auto ? ' <span class="badge text-bg-info">auto</span>' : ''}</th>`).join('')}<th>Puntaje</th>${RO || !manuales.length ? '' : '<th></th>'}</tr></thead>
+      <tbody>${t.ranking.map((p, n) => `<tr data-id="${p.id}"><td class="text-body-secondary">${p.prioridad != null ? n + 1 : ''}</td><td data-label="Proyecto" class="dw-td-main"><a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none"><b>${esc(p.codigo)}</b></a> ${esc(p.nombre)}</td><td data-label="Estado">${PM.estado(p.estado)}</td>
+        ${crit.map((c) => celda(p, c)).join('')}
+        <td data-label="Puntaje"><b>${p.prioridad != null ? String(p.prioridad).replace('.', ',') : '—'}</b></td>${RO || !manuales.length ? '' : '<td><button class="btn btn-sm btn-primary" data-g>Guardar</button></td>'}</tr>`).join('')}</tbody></table></div></div>`;
     const rk = t.ranking.filter((p) => p.prioridad != null).slice(0, 10);
     if (rk.length) V.ranking(el.querySelector('[data-r]'), rk.map((p) => ({ nombre: `${p.codigo} · ${p.nombre}`, valor: p.prioridad, detalle: PM.ESTADOS[p.estado][0] })), { fmt: (v) => `${String(v).replace('.', ',')} pts` });
-    else el.querySelector('[data-r]').innerHTML = '<p class="small text-body-secondary">Califica los proyectos de 0 a 5 en cada criterio (abajo) para ordenarlos.</p>';
+    else el.querySelector('[data-r]').innerHTML = '<p class="small text-body-secondary">Sin puntajes todavía: agrega la evaluación financiera, los riesgos y el PM de los proyectos.</p>';
     el.onclick = async (e) => {
       const b = e.target.closest('[data-g]'); if (!b) return;
       const tr = b.closest('tr'), puntajes = {};
