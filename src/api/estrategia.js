@@ -39,7 +39,7 @@ export function routes(r) {
     ]);
     const I = (p) => ind.get(p.id) || {};
     // Priorización: los criterios automáticos salen de la información del proyecto; se guarda el puntaje si cambió
-    const criterios = crit.filter((x) => x.tipo === 'criterio').map((x) => ({ ...x, auto: autoDe(x.nombre) }));
+    const criterios = crit.filter((x) => x.tipo === 'criterio').map((x) => ({ ...x, auto: autoDe(x.nombre) })).filter((x) => x.auto); // solo los automáticos
     const AU = await puntajesAuto(c.env, c.businessId, proys, ind);
     const cambios = [];
     for (const p of proys) {

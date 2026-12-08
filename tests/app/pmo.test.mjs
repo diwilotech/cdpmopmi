@@ -10,7 +10,7 @@ export default async function ({ check, newBusiness, newMember }) {
 
   // Catálogos iniciales y proyecto
   const cat = (await A.app('/api/pmo/todo')).data;
-  check('PMO: el negocio nace con catálogos, criterios y metodología', cat.criterio?.length === 5 && cat.plantilla?.length >= 10 && cat.plataforma?.length >= 1);
+  check('PMO: el negocio nace con catálogos, criterios y metodología', cat.criterio?.length === 4 && cat.plantilla?.length >= 10 && cat.plataforma?.length >= 1);
   const p = await A.app('/api/proyectos/proyectos', { method: 'POST', body: { codigo: 'pry 1', nombre: 'Migración ERP', estado: 'en_ejecucion', fecha_inicio: dia(-30), fecha_fin: dia(60), presupuesto: 1000000, plataforma_id: cat.plataforma[0].id } });
   check('Proyectos: crea el proyecto (código normalizado)', p.status === 201);
   const dup = await A.app('/api/proyectos/proyectos', { method: 'POST', body: { codigo: 'PRY-1', nombre: 'Otro' } });
@@ -70,7 +70,7 @@ export default async function ({ check, newBusiness, newMember }) {
   await A.app(`/api/proyectos/proyectos/${pid}`, { method: 'PATCH', body: { objetivo_id: ob.data.id } });
   const pr = await A.app(`/api/estrategia/priorizar/${pid}`, { method: 'PUT', body: { puntajes: Object.fromEntries(cat.criterio.map((c) => [c.id, 5])) } });
   const et = (await A.app('/api/estrategia/tablero')).data;
-  check('Estrategia: priorización ponderada y objetivo con su proyecto', pr.data.prioridad > 0 && et.ranking.find((x) => x.id === pid)?.puntajes[cat.criterio.find((c) => /alineaci/i.test(c.nombre)).id] === 5 && et.objetivos[0].proyectos === 1);
+  check('Estrategia: priorización ponderada y objetivo con su proyecto', pr.status === 200 && et.ranking.some((x) => x.id === pid && x.prioridad > 0) && !et.criterios.some((c) => /alineaci/i.test(c.nombre)) && et.objetivos[0].proyectos === 1);
 
   // Cierre: evaluación financiera, beneficios, lecciones, acta
   const ev = await A.app('/api/cierre/evaluaciones', { method: 'POST', body: { proyecto_id: pid, nombre: 'Caso base', inversion: 1000, tasa: 10, flujos: [500, 500, 500] } });

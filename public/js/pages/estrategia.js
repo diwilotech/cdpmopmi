@@ -80,7 +80,7 @@ DW.ready.then(async (me) => {
         <p>Cómo se invierte en cada proyecto. ${RO ? '' : 'Toca uno para editarlo.'}</p></div>
         <div class="pe-obj">${tipos.map((x) => tarjeta({ nombre: x.nombre, icono: 'bi-piggy-bank', nota: x.detalle, ps: proys.filter((p) => p.tipo_inversion_id === x.id), attr: `data-eti="${x.id}"`, inactivo: !x.activo })).join('')}</div>${pendiente(sinTipo, 'sin tipo de inversión')}</section>
 
-      <section class="pe-sec"><div class="hd"><span class="n">4</span><h2>Priorización</h2><p>Califica cada proyecto de 0 a 5 en los criterios; el puntaje ponderado (0–100) los ordena.</p></div><div data-prio></div></section>
+      <section class="pe-sec"><div class="hd"><span class="n">4</span><h2>Priorización</h2><p>Un ranking por objetivo estratégico (puntaje 0–100) y, abajo, el ranking general.</p></div><div data-prio></div></section>
 
       <section class="pe-sec"><div class="hd"><span class="n">5</span><h2>Configuración de la PMO</h2><p>Metodología, criterios de priorización, áreas y categorías de riesgo. ${RO ? 'Solo la PMO (propietario y administradores) la cambia; tú puedes consultarla.' : 'Solo la PMO la cambia; los PM la ven.'}</p></div><div data-cfg></div></section>`;
 
@@ -94,30 +94,28 @@ DW.ready.then(async (me) => {
     PMConfig.montar(view.querySelector('[data-cfg]'), me, { onChanged: () => pintar() });
   }
 
+  // Priorización: un ranking por objetivo estratégico y, debajo, la línea completa de todos los proyectos. Cada proyecto muestra lo que sacó en cada criterio.
   function priorizacion(el) {
-    const crit = t.criterios.filter((c) => c.activo), manuales = crit.filter((c) => !c.auto);
-    const celda = (p, c) => {
-      const v = p.puntajes[c.id];
-      if (c.auto) return `<td data-label="${esc(c.nombre)}" class="text-center" title="${esc(p.auto[c.id] || '')}">${v != null ? `<span class="badge rounded-pill text-bg-${v >= 4 ? 'success' : v >= 3 ? 'warning' : 'danger'}">${v}</span>` : '<span class="small text-body-secondary">sin datos</span>'}<div class="pe-mini text-truncate" style="max-width:150px">${esc(p.auto[c.id] || '')}</div></td>`;
-      return `<td data-label="${esc(c.nombre)}">${RO ? (v ?? '—') : `<select class="form-select form-select-sm" data-c="${c.id}" style="width:70px">${['', 0, 1, 2, 3, 4, 5].map((x) => `<option ${String(v ?? '') === String(x) ? 'selected' : ''}>${x}</option>`).join('')}</select>`}</td>`;
-    };
-    el.innerHTML = `<div class="dv-g"><div class="dv-p"><h3>Ranking de priorización</h3><div class="sub">Puntaje ponderado 0–100</div><div data-r></div></div>
-      <div class="dv-p"><h3>Criterios y pesos</h3><div class="sub">Los marcados <span class="badge text-bg-info">auto</span> se calculan solos con la información de cada proyecto</div>
-        ${crit.map((c) => `<div class="d-flex small mb-1 gap-1"><span class="flex-grow-1">${esc(c.nombre)} ${c.auto ? '<span class="badge text-bg-info">auto</span>' : ''}</span><b>${c.peso || 0}%</b></div>`).join('') || '<p class="small">Sin criterios: agrégalos en la sección 5.</p>'}
-        <div class="pe-mini mt-2"><b>Retorno financiero:</b> TIR y payback de la evaluación financiera · <b>Urgencia:</b> riesgo de oportunidad perdida · <b>Riesgo:</b> riesgos abiertos y altos (menos riesgo, más puntos) · <b>Capacidad:</b> PM asignado, su carga de proyectos, equipo o cronograma y si va atrasado.${manuales.length ? ` Los demás (${manuales.map((c) => esc(c.nombre)).join(', ')}) los califica la PMO.` : ''}</div></div></div>
-      <div class="dw-card p-0 p-md-2"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0" data-dt="off"><thead><tr><th>#</th><th>Proyecto</th><th>Estado</th>${crit.map((c) => `<th class="small">${esc(c.nombre)}${c.auto ? ' <span class="badge text-bg-info">auto</span>' : ''}</th>`).join('')}<th>Puntaje</th>${RO || !manuales.length ? '' : '<th></th>'}</tr></thead>
-      <tbody>${t.ranking.map((p, n) => `<tr data-id="${p.id}"><td class="text-body-secondary">${p.prioridad != null ? n + 1 : ''}</td><td data-label="Proyecto" class="dw-td-main"><a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none"><b>${esc(p.codigo)}</b></a> ${esc(p.nombre)}</td><td data-label="Estado">${PM.estado(p.estado)}</td>
-        ${crit.map((c) => celda(p, c)).join('')}
-        <td data-label="Puntaje"><b>${p.prioridad != null ? String(p.prioridad).replace('.', ',') : '—'}</b></td>${RO || !manuales.length ? '' : '<td><button class="btn btn-sm btn-primary" data-g>Guardar</button></td>'}</tr>`).join('')}</tbody></table></div></div>`;
-    const rk = t.ranking.filter((p) => p.prioridad != null).slice(0, 10);
-    if (rk.length) V.ranking(el.querySelector('[data-r]'), rk.map((p) => ({ nombre: `${p.codigo} · ${p.nombre}`, valor: p.prioridad, detalle: PM.ESTADOS[p.estado][0] })), { fmt: (v) => `${String(v).replace('.', ',')} pts` });
-    else el.querySelector('[data-r]').innerHTML = '<p class="small text-body-secondary">Sin puntajes todavía: agrega la evaluación financiera, los riesgos y el PM de los proyectos.</p>';
-    el.onclick = async (e) => {
-      const b = e.target.closest('[data-g]'); if (!b) return;
-      const tr = b.closest('tr'), puntajes = {};
-      tr.querySelectorAll('[data-c]').forEach((s) => { if (s.value !== '') puntajes[s.dataset.c] = Number(s.value); });
-      try { const r = await api(`/api/estrategia/priorizar/${tr.dataset.id}`, { method: 'PUT', body: { puntajes } }); toast(`Puntaje: ${r.prioridad ?? '—'}`); pintar(); } catch (x) { toast(x.message, false); }
-    };
+    const crit = t.criterios.filter((c) => c.activo);
+    const CORTO = (n) => (/retorno|financ/i.test(n) ? 'Retorno' : /urgen/i.test(n) ? 'Urgencia' : /riesgo/i.test(n) ? 'Riesgo' : /capacidad|ejecu/i.test(n) ? 'Capacidad' : n);
+    const tonoP = (v) => (v == null ? 'light border text-body-secondary' : v >= 4 ? 'success' : v >= 3 ? 'warning' : 'danger');
+    const chips = (p) => crit.map((c) => { const v = p.puntajes[c.id]; return `<span class="badge rounded-pill text-bg-${tonoP(v)} fw-normal" title="${esc(c.nombre)}: ${esc(p.auto?.[c.id] || '')}">${CORTO(c.nombre)} ${v ?? '—'}</span>`; }).join(' ');
+    const pts = (v) => (v != null ? String(v).replace('.', ',') : '—');
+    const ord = t.ranking.slice().sort((a, b) => (b.prioridad ?? -1) - (a.prioridad ?? -1));
+    const grupos = [...ESTR, ...(ord.some((p) => !ESTR.some(([e]) => e === p.distribucion)) ? [['', '#94a3b8', 'bi-question-circle']] : [])];
+    const item = (p, n) => `<a class="d-block text-decoration-none text-reset py-2 ${n ? 'border-top' : ''}" href="/staff/proyectos.html#p=${p.id}">
+        <div class="d-flex align-items-center gap-2"><span class="badge rounded-pill text-bg-dark" style="min-width:26px">${n + 1}</span><b class="small">${esc(p.codigo)}</b><span class="small text-truncate flex-grow-1">${esc(p.nombre)}</span><b class="text-nowrap">${pts(p.prioridad)}</b></div>
+        <div class="progress my-1" style="height:5px"><div class="progress-bar" style="width:${p.prioridad || 0}%"></div></div>
+        <div class="d-flex flex-wrap gap-1">${chips(p)}</div></a>`;
+    el.innerHTML = `<p class="pe-mini mb-2">Se califica solo con la información de cada proyecto: <b>Retorno</b> (TIR y payback de la evaluación financiera) · <b>Urgencia</b> (riesgo de oportunidad perdida) · <b>Riesgo</b> (riesgos abiertos y altos; menos riesgo, más puntos) · <b>Capacidad</b> (PM, su carga, equipo o cronograma y atraso). Pesos: ${crit.map((c) => `${CORTO(c.nombre)} ${c.peso || 0}%`).join(' · ')}. Pasa el mouse por cada puntaje para ver de dónde salió.</p>
+      <div class="pe-obj mb-3">${grupos.map(([e, color, icono]) => { const ps = ord.filter((p) => (e ? p.distribucion === e : !ESTR.some(([k]) => k === p.distribucion))); return `<div class="pe-card" style="border-top:4px solid ${color}">
+        <div class="d-flex align-items-center gap-2 mb-1"><i class="bi ${icono}" style="color:${color}"></i><b class="flex-grow-1">${e || 'Sin objetivo'}</b><span class="pe-mini">${ps.length} proyecto(s)</span></div>
+        <div style="max-height:420px;overflow:auto">${ps.map(item).join('') || '<div class="pe-mini py-2">Sin proyectos.</div>'}</div></div>`; }).join('')}</div>
+      <div class="dw-card p-0"><div class="px-3 py-2 border-bottom"><b>Ranking general</b> <span class="pe-mini">todos los proyectos</span></div><div class="table-responsive-md"><table class="table dw-table table-sm align-middle mb-0" data-dt="off"><thead><tr><th>#</th><th>Proyecto</th><th>Objetivo</th>${crit.map((c) => `<th class="text-center">${CORTO(c.nombre)}</th>`).join('')}<th>Puntaje</th></tr></thead>
+        <tbody>${ord.map((p, n) => `<tr><td class="text-body-secondary">${n + 1}</td><td><a href="/staff/proyectos.html#p=${p.id}" class="text-decoration-none"><b>${esc(p.codigo)}</b></a> <span class="small">${esc(p.nombre)}</span></td>
+          <td class="small">${esc(p.distribucion || '—')}</td>${crit.map((c) => { const v = p.puntajes[c.id]; return `<td class="text-center" title="${esc(p.auto?.[c.id] || '')}"><span class="badge rounded-pill text-bg-${tonoP(v)}">${v ?? '—'}</span></td>`; }).join('')}
+          <td style="min-width:130px"><div class="d-flex gap-2 align-items-center"><div class="progress flex-grow-1" style="height:6px"><div class="progress-bar" style="width:${p.prioridad || 0}%"></div></div><b class="small">${pts(p.prioridad)}</b></div></td></tr>`).join('')}</tbody></table></div></div>`;
   }
+
   pintar();
 });
