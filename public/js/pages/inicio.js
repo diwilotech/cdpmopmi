@@ -23,11 +23,18 @@ window.DwSinComoVa = true;    // sin las tarjetas genéricas de «Cómo va»: es
     const chips = (items, ancla) => `<div class="d d-flex flex-wrap gap-1 mt-2">${items.map(([x, a]) => `<span class="badge rounded-pill text-bg-light border fw-normal"${ancla ? ` data-ancla="${a}" role="link" tabindex="0" style="cursor:pointer"` : ''}>${x}</span>`).join('')}</div>`;
     const caja = ([id, t, ic, ruta, items]) => `<a class="dw-card dsh-kpi position-relative" href="${ruta}"><div class="ico"><i class="bi ${ic}"></i></div>
       <div class="fw-semibold" style="font-size:1rem">${t}</div>${chips(items.map((x) => [x]))}${id === 'oficina' ? '<span class="position-absolute top-0 end-0 m-3" data-pend></span>' : ''}</a>`;
-    const bloques = BLOQUES.filter(([id]) => activos.has(id));
-    host.innerHTML = `<div class="dsh-h" style="margin-top:4px">Arquitectura funcional de la PMO</div>
-      <div class="dsh-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${bloques.map(caja).join('')}
-        <a class="dw-card dsh-kpi" href="#pm-d-est" data-ancla="pm-d-est"><div class="ico"><i class="bi bi-grid-1x2"></i></div>
-          <div class="fw-semibold" style="font-size:1rem">Dashboard general</div>${chips(DASH, true)}</a></div>
+    // Estructura fija (la arquitectura de la PMO): Dirección grande arriba → módulos del ciclo en el medio → Dashboard general grande abajo.
+    const ancha = (ic, t, sub, chipsHtml, attrs) => `<a class="dw-card dsh-kpi pm-ancha" ${attrs}><div class="ico"><i class="bi ${ic}"></i></div>
+      <div class="flex-grow-1"><div class="fw-semibold" style="font-size:1.1rem">${t}</div><div class="t">${sub}</div>${chipsHtml}</div></a>`;
+    const [b1, ...resto] = BLOQUES.filter(([id]) => activos.has(id));
+    host.innerHTML = `<style>.pm-ancha{display:flex!important;align-items:center;gap:14px;border-color:color-mix(in srgb,var(--dw-p) 40%,var(--dw-borde,var(--bs-border-color)))}
+      .pm-ancha .ico{margin:0;flex:none;width:48px;height:48px;font-size:1.35rem;background:var(--dw-p);color:#fff}
+      .pm-fl{display:flex;justify-content:center;height:14px}.pm-fl::before{content:"";width:2px;background:var(--dw-borde,var(--bs-border-color))}</style>
+      <div class="dsh-h" style="margin-top:4px">Arquitectura funcional de la PMO</div>
+      ${b1 ? `${ancha(b1[2], b1[1], 'Rumbo de la PMO', chips(b1[4].map((x) => [x])), `href="${b1[3]}"`)}<div class="pm-fl" aria-hidden="true"></div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${resto.map(caja).join('')}</div>
+      <div class="pm-fl" aria-hidden="true"></div>
+      ${ancha('bi-grid-1x2', 'Dashboard general de la PMO', 'Estado, desempeño y alertas de todo el portafolio', chips(DASH, true), 'href="#pm-d-est" data-ancla="pm-d-est"')}
       <div data-cuerpo style="margin-top:18px"></div>`;
     const cuerpo = host.querySelector('[data-cuerpo]');
     host.querySelectorAll('[data-ancla]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); host.querySelector(`#${a.dataset.ancla}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
