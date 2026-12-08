@@ -19,15 +19,11 @@ DW.ready.then(async (me) => {
   acc.querySelector('[data-nuevo]')?.addEventListener('click', async () => { const id = await PM.formProyecto(null); if (id) abrir(id); });
 
   const abrir = (id) => { PM.setP(id); route(); };
-  // Vistas: lista de proyectos · Desempeño (método, costo, tiempo por plataforma y PM) · Costos (flujo de caja CAPEX, GCAPEX, OPEX)
-  let modo = sessionStorage.getItem('pm_vista') || 'lista';
+  // Desempeño y Costos son módulos propios del menú (estadisticas.js); aquí solo la lista y la ficha (método).
   async function route() {
     const id = PM.getP();
     if (id) { seg.hidden = true; acc.hidden = true; await PMFicha.asegurar(); return PMFicha.ficha(view, id, { volver: () => { PM.setP(null); route(); } }); }
-    C.seg(seg, [['lista', 'Proyectos'], ['desempeno', 'Desempeño'], ['costos', 'Costos']], (k) => { modo = k; sessionStorage.setItem('pm_vista', k); route(); }, modo);
-    acc.hidden = modo !== 'lista';
-    if (modo === 'desempeno') return window.PMEstad.desempeno(view);
-    if (modo === 'costos') return window.PMEstad.costos(view);
+    seg.hidden = true; acc.hidden = false;
     await cargar();
   }
   addEventListener('hashchange', route);

@@ -61,6 +61,44 @@
       }
     },
     {
+      "id": "desempeno",
+      "nombre": "Desempeño",
+      "icono": "bi-speedometer2",
+      "menu": {
+        "ruta": "/staff/desempeno.html",
+        "orden": 12
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": []
+    },
+    {
+      "id": "costos",
+      "nombre": "Costos",
+      "icono": "bi-cash-coin",
+      "menu": {
+        "ruta": "/staff/costos.html",
+        "orden": 14
+      },
+      "permisos": {
+        "ver": "staff",
+        "configurar": "admin"
+      },
+      "widgets": [],
+      "depende_de": [
+        "proyectos"
+      ],
+      "tipo": "propio",
+      "tablas": []
+    },
+    {
       "id": "estrategia",
       "nombre": "Dirección estratégica",
       "icono": "bi-bullseye",
