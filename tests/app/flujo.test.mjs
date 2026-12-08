@@ -64,6 +64,9 @@ export default async function ({ check, newBusiness, newMember }) {
   const np = await A.app('/api/proyectos/proyectos', { method: 'POST', body: { nombre: 'Sin código', distribucion: 'Crecer', peso_tiempo: 50, peso_costo: 50, peso_metodo: 0, pms: [yoPM] } });
   const npf = (await A.app(`/api/proyectos/${np.data.id}/ficha`)).data;
   check('Nuevo proyecto: el código se asigna solo y queda con su ponderación y su PM', np.status === 201 && /^PRY-\d{4}$/.test(npf.proyecto.codigo) && npf.proyecto.peso_tiempo === 50 && npf.pms.some((x) => x.id === yoPM));
+  const cfg = await A.app('/api/oficina/config', { method: 'PUT', body: { tipo: 'control', alcance: 'empresarial', docs_modo: 'externo', docs_proveedor: 'drive', docs_raiz: 'https://drive.google.com/drive/folders/x' } });
+  check('Documentos externos: la PMO elige Drive y la app lo sabe; enlace no https no pasa', cfg.status === 200 && (await PMx.app('/api/pmo/todo')).data.docs.modo === 'externo'
+    && (await A.app('/api/oficina/config', { method: 'PUT', body: { tipo: 'control', alcance: 'empresarial', docs_modo: 'externo', docs_raiz: 'ftp://x' } })).status === 400);
   check('Aprobaciones: el documento pendiente se lee y B no lo ve', (await B.app('/api/oficina/documento/999999')).status === 404);
   const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
   check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));

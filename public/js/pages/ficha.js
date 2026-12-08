@@ -109,6 +109,13 @@
       seccion(k);
     }
     const tarjeta = (titulo, color, cuerpo, { botones = '', pie = '' } = {}) => `<div class="pmf-card" style="--pmf-c:${color}"><div class="hd"><h4>${titulo}</h4><div class="d-flex gap-2">${botones}</div></div><div class="bd">${cuerpo}</div>${pie ? `<div class="ft"><i class="bi bi-info-circle me-1"></i>${pie}</div>` : ''}</div>`;
+    // Documentos en fuente externa (Oficina PMO): botón a la carpeta del proyecto (o para crearla y guardar su enlace)
+    const externo = () => cat?.docs?.modo === 'externo';
+    const provDocs = () => PM.PROV_DOCS[cat?.docs?.proveedor] || 'la carpeta externa';
+    const carpetaBtn = () => (!externo() ? '' : f.proyecto.enlace_doc
+      ? `<a class="btn btn-sm btn-primary" href="${esc(f.proyecto.enlace_doc)}" target="_blank" rel="noopener"><i class="bi bi-folder2-open me-1"></i>Abrir en ${esc(provDocs())}</a>`
+      : (ed() ? `<button class="btn btn-sm btn-outline-primary" data-carpeta><i class="bi bi-folder-plus me-1"></i>Crear carpeta en ${esc(provDocs())}</button>` : ''));
+    host.onclick = async (e) => { if (!e.target.closest('[data-carpeta]')) return; await PM.carpetaExterna(id, cat.docs); refrescar(); };
     const cab = (icono, titulo, texto) => `<div class="pmf-sec"><h3><i class="bi ${icono} me-1"></i>${esc(titulo)}</h3>${esc(texto)}</div>`;
     const btnH = (attr, icono, texto) => (ed() ? `<button class="btn btn-sm btn-light" ${attr}><i class="bi ${icono} me-1"></i>${texto}</button>` : '');
     const guardar = async (fn, ok = 'Guardado') => { try { const r = await fn(); if (ok) toast(ok); await refrescar(); return r; } catch (x) { toast(x.message, false); return null; } };
@@ -156,7 +163,7 @@
             <td><input class="form-control form-control-sm" data-k="observaciones" value="${esc(d.observaciones || '')}" placeholder="Observaciones" ${ed() ? '' : 'disabled'} aria-label="Observaciones"></td>
             <td><div class="d-flex gap-1"><select class="form-select form-select-sm" data-k="calificacion" ${ed() ? '' : 'disabled'} aria-label="Calificación">${pctOpts(d.calificacion)}</select>${ed() ? `<button class="btn btn-sm btn-outline-primary" data-a="guardar" title="Guardar" aria-label="Guardar"><i class="bi bi-save"></i></button><button class="btn btn-sm btn-outline-secondary" data-a="subir" title="Subir archivo" aria-label="Subir archivo"><i class="bi bi-upload"></i></button><button class="btn btn-sm btn-outline-danger" data-a="borrar" title="Borrar" aria-label="Borrar"><i class="bi bi-trash"></i></button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
             : `<p class="small text-body-secondary mb-0">Aún no hay documentos en esta etapa.${ed() ? ' Usa «Añadir documentación» o «Subir archivo».' : ''}</p>`,
-          { botones: btnH('data-add', 'bi-file-earmark-plus', 'Añadir documentación') + btnH('data-up', 'bi-upload', 'Subir archivo'), pie: `Registra y consulta la documentación clave de la etapa de ${esc(nombreEtapa.toLowerCase())}.` })
+          { botones: carpetaBtn() + btnH('data-add', 'bi-file-earmark-plus', 'Añadir documentación') + (externo() ? '' : btnH('data-up', 'bi-upload', 'Subir archivo')), pie: `Registra y consulta la documentación clave de la etapa de ${esc(nombreEtapa.toLowerCase())}.` })
         + '<input type="file" hidden data-file accept=".pdf,.docx,.xlsx,.pptx,image/*">'
         + (linea === 'cambios' && activos.has('control') ? `<h3 class="h6 mt-3">Solicitudes de cambio</h3><div data-cambios></div>` : '');
       const file = cuerpo.querySelector('[data-file]');
@@ -509,7 +516,7 @@
       ];
       cuerpo.innerHTML = cab('bi-info-circle', 'Información general del proyecto', 'Consulta los detalles esenciales del proyecto, incluyendo su descripción, objetivos y equipo. Sirve como referencia rápida para cualquier persona que necesite comprender el propósito y los participantes clave.')
         + tarjeta('<i class="bi bi-diagram-3 me-1"></i>Flujo de aprobación del proyecto', '#4b5563', `<p class="small text-body-secondary">Consulta el estado de aprobación del proyecto y los detalles relacionados:</p><div class="pmf-flujo">${pasos.map(([i, t, items]) => `<div class="paso"><b><i class="bi ${i} me-1"></i>${t}</b>${items.map(([ok, l, pend]) => paso(ok, l, pend)).join('')}</div>`).join('')}</div>`, { pie: 'Revisa el estado de aprobación y los comentarios para garantizar el cumplimiento de los requisitos.' })
-        + tarjeta('<i class="bi bi-link-45deg me-1"></i>Enlace al documento del proyecto', '#5b8def', `<p class="small mb-1">Aquí podrás encontrar el enlace al documento del proyecto (Google Drive, SharePoint…):</p>
+        + tarjeta(`<i class="bi bi-link-45deg me-1"></i>${externo() ? `Carpeta del proyecto en ${esc(provDocs())}` : 'Enlace al documento del proyecto'}`, '#5b8def', `<p class="small mb-1">${externo() ? `Los documentos de este proyecto viven en ${esc(provDocs())}. Este es el enlace a su carpeta:` : 'Aquí podrás encontrar el enlace al documento del proyecto (Google Drive, SharePoint…):'}</p>
           <div class="input-group input-group-sm mb-2"><input class="form-control" type="url" data-enlace value="${esc(p.enlace_doc || '')}" placeholder="https://drive.google.com/…" ${ed() ? '' : 'disabled'} aria-label="Enlace al documento">${p.enlace_doc ? `<a class="btn btn-outline-primary" href="${esc(p.enlace_doc)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right"></i> Abrir</a>` : ''}${ed() ? '<button class="btn btn-primary" data-g-enlace>Guardar</button>' : ''}</div>
           <ul class="small mb-0"><li><b>Código:</b> ${esc(p.codigo)}</li><li><b>Descripción:</b> ${esc(p.descripcion || '—')}</li><li><b>Objetivo general:</b> ${esc(p.objetivo_general || '—')}</li><li><b>Objetivos específicos:</b> ${esc(p.objetivos_especificos || '—')}</li><li><b>Estado:</b> ${esc(f.estados[e])}</li>
             <li><b>Inicio · fin:</b> ${C.day(p.fecha_inicio)} → ${C.day(p.fecha_fin)}</li><li><b>Presupuesto:</b> ${money(p.presupuesto)}</li><li><b>Sponsor:</b> ${esc(p.sponsor || '—')}</li><li><b>Alcance:</b> ${esc(p.alcance || '—')}</li></ul>`,

@@ -31,7 +31,7 @@
   const st = document.createElement('style');
   st.textContent = `.pm-sem{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.85rem}.pm-sem i{width:11px;height:11px;border-radius:50%;display:inline-block}
 .pm-modal-ancho{max-width:min(1500px,96vw)}
-.pm-modal-proy{max-width:min(1320px,96vw);width:min(1320px,96vw)}.pm-modal-proy .modal-content{max-height:calc(100vh - 2rem)}
+.pm-modal-proy{max-width:min(1320px,96vw);width:min(1320px,96vw)}.pm-modal-proy .nav-tabs{flex-wrap:nowrap}.pm-modal-proy .nav-tabs .nav-item{display:flex}.pm-modal-proy .nav-tabs .nav-link{display:flex;align-items:center;justify-content:center;gap:4px;height:100%;min-height:48px;line-height:1.2;text-align:center}.pm-modal-proy .modal-content{max-height:calc(100vh - 2rem)}
 .pm-gantt{display:grid;grid-template-columns:minmax(140px,32%) 1fr;font-size:.82rem;border:1px solid var(--bs-border-color);border-radius:12px;overflow:hidden}
 .pm-gantt .h{background:rgba(var(--bs-body-color-rgb),.04);padding:6px 10px;font-weight:600;border-bottom:1px solid var(--bs-border-color)}
 .pm-gantt .g{grid-column:1/-1;padding:6px 10px;font-weight:600;background:rgba(var(--bs-body-color-rgb),.03);border-bottom:1px solid var(--bs-border-color)}
@@ -315,7 +315,7 @@
           <div class="row g-3 mb-3"><div class="col-md-12">${area('objetivos_especificos', 'Objetivos específicos', false, 6)}</div></div>
           <div class="row g-3"><div class="col-md-3">${inp('fecha_inicio', 'Inicio', { type: 'date' })}</div><div class="col-md-3">${inp('fecha_fin', 'Fin', { type: 'date' })}</div>
             <div class="col-md-3">${inp('presupuesto', 'Presupuesto', { type: 'number' })}</div><div class="col-md-3">${inp('sponsor', 'Sponsor')}</div>
-            <div class="col-md-12">${inp('enlace_doc', 'Enlace al documento del proyecto', { type: 'url', ph: 'https://' })}</div></div></div>
+</div></div>
         <div data-pane="e" hidden><h3 class="h5 mb-4 text-primary">Objetivo estratégico: ¿qué busca el proyecto?</h3><div class="row g-4">${ESTRATEGIAS.map(([n, d, i, col]) => `<div class="col-md-4"><label class="card h-100 p-4 shadow-sm" style="cursor:pointer;border-top:5px solid ${col}">
           <div class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="distribucion" value="${n}" ${v.distribucion === n ? 'checked' : ''}><i class="bi ${i} fs-3" style="color:${col}"></i><b class="fs-5">${n}</b></div><p class="text-body-secondary mt-3 mb-0">${d}</p></label></div>`).join('')}</div></div>
         <div data-pane="i" hidden><h3 class="h5 mb-4 text-primary">Clasificación por tipo de inversión</h3><div class="row row-cols-1 row-cols-md-2 g-4">${(cat.tipo_inversion || []).filter((x) => x.activo !== 0).map((x) => `<div class="col"><label class="card h-100 p-4 shadow-sm" style="cursor:pointer">
@@ -350,19 +350,39 @@
       const num = (x) => (x === '' ? null : Number(x));
       const body = { plataforma_id: num(f.plataforma_id.value), area_id: num(f.area_id.value), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value.trim(), objetivo_general: f.objetivo_general.value.trim(),
         objetivos_especificos: f.objetivos_especificos.value.trim(), fecha_inicio: f.fecha_inicio.value || null, fecha_fin: f.fecha_fin.value || null, presupuesto: num(f.presupuesto.value), sponsor: f.sponsor.value.trim() || null,
-        enlace_doc: f.enlace_doc.value.trim() || null, distribucion: f.querySelector('[name=distribucion]:checked').value, tipo_inversion_id: Number(f.querySelector('[name=tipo_inversion_id]:checked').value),
+        distribucion: f.querySelector('[name=distribucion]:checked').value, tipo_inversion_id: Number(f.querySelector('[name=tipo_inversion_id]:checked').value),
         peso_tiempo: t, peso_costo: c, peso_metodo: mm };
       if (f.codigo.value.trim() || row) body.codigo = f.codigo.value.trim();
       if (!row) Object.assign(body, { estado: 'propuesta', fase: 'inicio', pms: [...f.querySelectorAll('[name=pms]:checked')].map((x) => x.value) });
       try {
         const r = await api(row ? `/api/proyectos/proyectos/${row.id}` : '/api/proyectos/proyectos', { method: row ? 'PATCH' : 'POST', body });
         m.hide(); toast(row ? 'Guardado' : `Proyecto ${r.codigo || ''} creado`); await lista(true);
+        if (!row && cat.docs?.modo === 'externo') await carpetaExterna(r.id, cat.docs);
         done(row ? row.id : r.id);
       } catch (x) { err.textContent = x.message; }
     };
     let done; const res = new Promise((ok) => { done = ok; });
     el.addEventListener('hidden.bs.modal', () => done(null), { once: true });
     return res;
+  }
+
+  // Documentos en una fuente externa (Drive, OneDrive…): al crear el proyecto se abre la carpeta principal para crear la del proyecto y se guarda su enlace
+  const PROV_DOCS = { drive: 'Google Drive', onedrive: 'OneDrive', sharepoint: 'SharePoint', otro: 'la carpeta externa' };
+  async function carpetaExterna(id, docs) {
+    const p = (await api(`/api/proyectos/${id}/ficha`)).proyecto;
+    const prov = PROV_DOCS[docs.proveedor] || PROV_DOCS.otro, nombre = `${p.codigo} - ${p.nombre}`;
+    const { el, m } = modal(`<form><div class="modal-header"><h2 class="modal-title h5"><i class="bi bi-folder2-open me-1"></i>Carpeta del proyecto en ${esc(prov)}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <div class="modal-body"><p>Los documentos de los proyectos se manejan en <b>${esc(prov)}</b>. Crea allí la carpeta del proyecto con subcarpetas por etapa (Ideación, Factibilidad, Desarrollo, Cierre) y pega aquí su enlace.</p>
+        <div class="mb-3"><label class="form-label fw-semibold">Nombre sugerido</label><div class="input-group"><input class="form-control" value="${esc(nombre)}" readonly data-nom><button type="button" class="btn btn-outline-secondary" data-copiar><i class="bi bi-clipboard"></i> Copiar</button></div></div>
+        ${docs.raiz ? `<a class="btn btn-primary mb-3" href="${esc(docs.raiz)}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir la carpeta principal en ${esc(prov)}</a>` : '<p class="small text-warning-emphasis">La PMO aún no puso el enlace de la carpeta principal (Oficina PMO → Tipo de PMO).</p>'}
+        <label class="form-label fw-semibold">Enlace de la carpeta del proyecto</label><input class="form-control" type="url" name="enlace" placeholder="https://…" required><div class="small text-danger mt-2" data-err></div></div>
+      <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Después</button><button class="btn btn-primary">Guardar enlace</button></div></form>`);
+    el.querySelector('[data-copiar]').onclick = () => { navigator.clipboard?.writeText(nombre); toast('Nombre copiado'); };
+    el.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api(`/api/proyectos/proyectos/${id}`, { method: 'PATCH', body: { enlace_doc: e.target.enlace.value.trim() } }); toast('Enlace guardado'); m.hide(); } catch (x) { el.querySelector('[data-err]').textContent = x.message; }
+    };
+    return new Promise((ok) => el.addEventListener('hidden.bs.modal', ok, { once: true }));
   }
 
   async function formProyecto(row, { alcance = false } = {}) {
@@ -589,6 +609,6 @@
   }
   const dlMini = (pares) => `<ul class="list-unstyled mb-0">${pares.map(([a, b]) => `<li class="d-flex justify-content-between gap-3 py-1 border-bottom"><span class="text-body-secondary">${esc(a)}</span><b class="text-end">${b}</b></li>`).join('')}</ul>`;
 
-  window.PM = { progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
+  window.PM = { carpetaExterna, PROV_DOCS, progreso, imprimirOrden, T_ORDEN, PRIORIDAD, ESTADOS, FASES, T_TAREA, T_ENT, T_RIESGO, T_CAMBIO, T_AUD, T_BEN, opts, chip, estado, semaforo, nivel, nivelChip, pct, ratio, money,
     todo, lista, personas, viz, getP, setP, selector, tabla, accion, gantt, matriz, matrizDe, alertasHtml, sugerenciasHtml, formProyecto, editarPMs, actaCierre, informe, ficha, nombreP };
 })();

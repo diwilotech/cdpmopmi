@@ -17,6 +17,7 @@ import { hija, historial, exigirEditar, esManager, puedeAprobar, rolPmo, anotarD
 import { decidir, pendientes, TIPOS_APROBACION, histOrden, ordenNombre, ESTADO_OI } from '../lib/aprobar.js';
 
 const MOD = 'oficina';
+export const PROVEEDORES_DOCS = { drive: 'Google Drive', onedrive: 'OneDrive', sharepoint: 'SharePoint', otro: 'Otra' };
 export const TIPOS_PMO = { apoyo: 'De apoyo (supportive)', control: 'De control (controlling)', directiva: 'Directiva (directive)' };
 export const ALCANCES_PMO = { empresarial: 'Empresarial (EPMO)', departamental: 'Departamental', programa: 'De programa', proyecto: 'De proyecto', centro_excelencia: 'Centro de excelencia', agil: 'Ágil (VMO / LACE)' };
 export const CERTIFICACIONES = ['CAPM', 'PMP', 'PgMP', 'PfMP', 'PMI-ACP', 'PMI-RMP', 'PMI-SP', 'PMI-PBA', 'PMI-CP', 'PMI-PMOCP', 'DASM', 'DASSM', 'PRINCE2', 'Scrum Master', 'Product Owner'];
@@ -24,8 +25,8 @@ const ESTADOS_ORDEN = ['borrador', 'pendiente', 'aprobada', 'rechazada', 'en_eje
 const quien = (c) => c.session?.name || c.session?.email || (c.origin === 'mcp' ? 'IA' : null);
 
 async function config(env, businessId) {
-  return (await one(env, 'SELECT tipo, alcance, mision, responsable, umbral_orden FROM pm_oficina WHERE business_id = ?', businessId))
-    || { tipo: 'control', alcance: 'empresarial', mision: null, responsable: null, umbral_orden: null };
+  return (await one(env, 'SELECT tipo, alcance, mision, responsable, umbral_orden, docs_modo, docs_proveedor, docs_raiz FROM pm_oficina WHERE business_id = ?', businessId))
+    || { tipo: 'control', alcance: 'empresarial', mision: null, responsable: null, umbral_orden: null, docs_modo: 'app', docs_proveedor: null, docs_raiz: null };
 }
 async function siguienteNumero(c) {
   const r = await one(c.env, "SELECT MAX(CAST(SUBSTR(numero, 4) AS INTEGER)) n FROM pm_ordenes WHERE business_id = ? AND numero LIKE 'OE-%'", c.businessId);
@@ -160,15 +161,19 @@ export function routes(r) {
   });
 
   // ---------- tipo de PMO ----------
-  r.get('/api/oficina/config', `tenant:${MOD}`, async (c) => json({ ...(await config(c.env, c.businessId)), tipos: TIPOS_PMO, alcances: ALCANCES_PMO }));
+  r.get('/api/oficina/config', `tenant:${MOD}`, async (c) => json({ ...(await config(c.env, c.businessId)), proveedores: PROVEEDORES_DOCS, tipos: TIPOS_PMO, alcances: ALCANCES_PMO }));
   r.put('/api/oficina/config', `manager:${MOD}`, async (c) => {
     const b = await readJson(c.req);
     if (!TIPOS_PMO[b.tipo] || !ALCANCES_PMO[b.alcance]) throw new HttpError(400, 'Tipo o alcance de PMO no válido');
     const umbral = b.umbral_orden === '' || b.umbral_orden == null ? null : Math.round(Number(b.umbral_orden));
     if (umbral != null && !(umbral >= 0)) throw new HttpError(400, 'El umbral es un monto mayor o igual a cero');
-    await c.env.DB.prepare(`INSERT INTO pm_oficina (business_id, tipo, alcance, mision, responsable, umbral_orden, updated_at) VALUES (?,?,?,?,?,?,?)
-      ON CONFLICT (business_id) DO UPDATE SET tipo = excluded.tipo, alcance = excluded.alcance, mision = excluded.mision, responsable = excluded.responsable, umbral_orden = excluded.umbral_orden, updated_at = excluded.updated_at`)
-      .bind(c.businessId, b.tipo, b.alcance, String(b.mision || '').trim().slice(0, 3000) || null, String(b.responsable || '').trim().slice(0, 120) || null, umbral, Date.now()).run();
+    const modo = b.docs_modo === 'externo' ? 'externo' : 'app';
+    const prov = modo === 'externo' ? (PROVEEDORES_DOCS[b.docs_proveedor] ? b.docs_proveedor : 'otro') : null;
+    const raiz = modo === 'externo' ? String(b.docs_raiz || '').trim() || null : null;
+    if (raiz && (!/^https:\/\//i.test(raiz) || raiz.length > 500)) throw new HttpError(400, 'El enlace de la carpeta debe empezar por https://');
+    await c.env.DB.prepare(`INSERT INTO pm_oficina (business_id, tipo, alcance, mision, responsable, umbral_orden, docs_modo, docs_proveedor, docs_raiz, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT (business_id) DO UPDATE SET tipo = excluded.tipo, alcance = excluded.alcance, mision = excluded.mision, responsable = excluded.responsable, umbral_orden = excluded.umbral_orden, docs_modo = excluded.docs_modo, docs_proveedor = excluded.docs_proveedor, docs_raiz = excluded.docs_raiz, updated_at = excluded.updated_at`)
+      .bind(c.businessId, b.tipo, b.alcance, String(b.mision || '').trim().slice(0, 3000) || null, String(b.responsable || '').trim().slice(0, 120) || null, umbral, modo, prov, raiz, Date.now()).run();
     await audit(c, `Definió la PMO como ${TIPOS_PMO[b.tipo]} · ${ALCANCES_PMO[b.alcance]}`, { modulo: MOD });
     return json({ ok: true });
   });

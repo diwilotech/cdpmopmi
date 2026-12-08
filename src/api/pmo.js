@@ -29,13 +29,15 @@ export function routes(r) {
   // Los catálogos se leen desde todos los módulos (selectores): la lectura no exige el módulo de configuración
   r.get('/api/pmo/todo', 'tenant', async (c) => {
     await asegurarCatalogo(c.env, c.businessId);
-    const [cat, ports, objs] = await Promise.all([
+    const [cat, ports, objs, ofi] = await Promise.all([
       all(c.env, 'SELECT id, tipo, nombre, detalle, color, peso, fase, orden, activo, objetivo_id FROM pm_catalogos WHERE business_id = ? ORDER BY tipo, orden, nombre', c.businessId),
       all(c.env, 'SELECT id, tipo, nombre, padre_id FROM pm_portafolios WHERE business_id = ? ORDER BY nombre', c.businessId),
       all(c.env, "SELECT id, nombre FROM pm_objetivos WHERE business_id = ? AND estado <> 'descartado' ORDER BY nombre", c.businessId),
+      c.env.DB.prepare('SELECT docs_modo, docs_proveedor, docs_raiz FROM pm_oficina WHERE business_id = ?').bind(c.businessId).first(),
     ]);
     const por = Object.fromEntries(TIPOS.map((t) => [t, cat.filter((x) => x.tipo === t)]));
-    return json({ ...por, portafolios: ports.filter((x) => x.tipo === 'portafolio'), programas: ports.filter((x) => x.tipo === 'programa'), objetivos: objs });
+    return json({ ...por, portafolios: ports.filter((x) => x.tipo === 'portafolio'), programas: ports.filter((x) => x.tipo === 'programa'), objetivos: objs,
+      docs: { modo: ofi?.docs_modo === 'externo' ? 'externo' : 'app', proveedor: ofi?.docs_proveedor || null, raiz: ofi?.docs_raiz || null } });
   });
   crud(r, { base: '/api/pmo', modulo: MOD, entities: ENTITIES });
 }
