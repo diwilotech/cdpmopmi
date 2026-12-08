@@ -76,7 +76,15 @@ export const ENTITIES = {
       cierre_fecha: 'date', cierre_resultado: 'long', cierre_cumplimiento: 'int', cierre_satisfaccion: 'int', cierre_aceptado_por: 'text',
       etapa: ETAPAS, distribucion: 'text', enlace_doc: 'url',
     },
-    async beforeCreate(c, row) { await validar(c, row); row.creado_por = c.session.user_id; },
+    // Sin código: se asigna solo (PRY-0001, PRY-0002…)
+    prepareBody: (b) => (b && !String(b.codigo || '').trim() ? { ...b, codigo: 'AUTO' } : b),
+    async beforeCreate(c, row) {
+      if (row.codigo === 'AUTO') {
+        const r = await one(c.env, "SELECT MAX(CAST(SUBSTR(codigo, 5) AS INTEGER)) n FROM pm_proyectos WHERE business_id = ? AND codigo LIKE 'PRY-%'", c.businessId);
+        row.codigo = `PRY-${String((r?.n || 0) + 1).padStart(4, '0')}`;
+      }
+      await validar(c, row); row.creado_por = c.session.user_id;
+    },
     async afterCreate(c, id, row, body) {
       // PM: los que se eligieron; si no, quien lo crea
       const pms = Array.isArray(c._body?.pms) && c._body.pms.length ? c._body.pms : [c.session.user_id];

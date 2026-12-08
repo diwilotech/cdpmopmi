@@ -281,7 +281,84 @@
   const sugerenciasHtml = (s) => s.map((x) => `<a class="pm-sug text-decoration-none text-body" href="${esc(x.ruta)}"><i class="bi ${esc(x.icono)} fs-5" style="color:var(--dw-p)"></i><span>${esc(x.texto)}</span></a>`).join('');
 
   // ---------- formulario del proyecto ----------
+  // Nuevo / editar proyecto: modal grande con pestañas como el programa original
+  //   1 Proyecto (plataforma, PM, nombre, descripción, objetivos) · 2 Objetivo estratégico · 3 Tipo de inversión · 4 Método, costo y tiempo
+  const ESTRATEGIAS = [['Fortalecer', 'No genera ingresos futuros directos, pero es vital para mitigar riesgos y mejorar operaciones.', 'bi-shield-check', '#64748b'],
+    ['Crecer', 'Fortalece el portafolio generando ingresos adicionales y valor a largo plazo.', 'bi-graph-up-arrow', '#16a34a'],
+    ['Transformar', 'Innovación radical que transforma el negocio y crea nuevo valor (proyectos H2 y H3).', 'bi-stars', '#556B2F']];
+  const PONDERACION = [['Tiempo 30 % · Costo 30 % · Método 40 %', 30, 30, 40], ['Tiempo 100 %', 100, 0, 0], ['Costo 100 %', 0, 100, 0], ['Método 100 %', 0, 0, 100],
+    ['Tiempo 50 % · Costo 50 %', 50, 50, 0], ['Tiempo 40 % · Método 60 %', 40, 0, 60], ['Costo 60 % · Método 40 %', 0, 60, 40], ['Ninguno (no se califica)', 0, 0, 0]];
+  async function modalProyecto(row) {
+    const [cat, gente, me] = await Promise.all([todo(), personas(), DW.ready]);
+    const v = row ? { ...row } : {};
+    const yo = me?.user?.id;
+    const TABS = [['p', '1. Proyecto', 'bi-kanban'], ['e', '2. Objetivo estratégico', 'bi-bullseye'], ['i', '3. Tipo de inversión', 'bi-piggy-bank'], ['m', '4. Método, costo y tiempo', 'bi-sliders']];
+    const pondAct = PONDERACION.findIndex(([, t, c, m]) => row && t === (row.peso_tiempo || 0) && c === (row.peso_costo || 0) && m === (row.peso_metodo || 0));
+    const sel = (k, arr) => `<select class="form-select" name="${k}"><option value="">Seleccione…</option>${(arr || []).filter((x) => x.activo !== 0).map((x) => `<option value="${x.id}" ${String(v[k] ?? '') === String(x.id) ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>`;
+    const txt = (k, label, req, extra = '') => `<div class="col-md-${extra || 12}"><label class="form-label fw-semibold">${label}${req ? ' <span class="text-danger">*</span>' : ''}</label><input class="form-control" name="${k}" value="${esc(v[k] ?? '')}" ${req ? 'required' : ''}></div>`;
+    const area = (k, label, req) => `<div class="col-md-12"><label class="form-label fw-semibold">${label}${req ? ' <span class="text-danger">*</span>' : ''}</label><textarea class="form-control" name="${k}" rows="3" ${req ? 'required' : ''}>${esc(v[k] ?? '')}</textarea></div>`;
+    const { el, m } = modal(`<form novalidate><div class="modal-header"><h2 class="modal-title h4 fw-bold">${row ? `Editar ${esc(row.codigo)}` : 'Crear nuevo proyecto'}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+      <ul class="nav nav-tabs nav-justified px-3 pt-2" role="tablist">${TABS.map(([k, l, i], n) => `<li class="nav-item" role="presentation"><button type="button" class="nav-link ${n ? '' : 'active'}" data-tab="${k}" role="tab"><i class="bi ${i} me-1"></i>${l}</button></li>`).join('')}</ul>
+      <div class="modal-body" style="min-height:420px">
+        <div data-pane="p" class="row g-3">
+          <div class="col-md-6"><label class="form-label fw-semibold">Plataforma <span class="text-danger">*</span></label>${sel('plataforma_id', cat.plataforma)}</div>
+          <div class="col-md-6"><label class="form-label fw-semibold">Área</label>${sel('area_id', cat.area)}</div>
+          ${row ? '' : `<div class="col-md-12"><label class="form-label fw-semibold">PM del proyecto <span class="text-body-secondary fw-normal small">(puede tener varios)</span></label>
+            <div class="d-flex flex-wrap gap-2">${gente.map((p) => `<label class="btn btn-sm btn-outline-primary"><input type="checkbox" class="form-check-input me-1" name="pms" value="${esc(p.id)}" ${p.id === yo ? 'checked' : ''}>${esc(p.nombre)}</label>`).join('') || '<span class="small text-body-secondary">Quien crea el proyecto queda como PM.</span>'}</div></div>`}
+          ${txt('nombre', 'Nombre del proyecto', true, 8)}${txt('codigo', 'Código', false, 4).replace('name="codigo"', `name="codigo" placeholder="${row ? '' : 'Se asigna solo'}"`)}
+          ${area('descripcion', 'Descripción corta', true)}${area('objetivo_general', 'Objetivo general', true)}${area('objetivos_especificos', 'Objetivos específicos', false)}
+          <div class="col-md-4"><label class="form-label fw-semibold">Inicio</label><input type="date" class="form-control" name="fecha_inicio" value="${esc(v.fecha_inicio || '')}"></div>
+          <div class="col-md-4"><label class="form-label fw-semibold">Fin</label><input type="date" class="form-control" name="fecha_fin" value="${esc(v.fecha_fin || '')}"></div>
+          <div class="col-md-4"><label class="form-label fw-semibold">Presupuesto</label><input type="number" min="0" step="1" class="form-control" name="presupuesto" value="${esc(v.presupuesto ?? '')}"></div>
+          ${txt('sponsor', 'Sponsor', false, 6)}${txt('enlace_doc', 'Enlace al documento del proyecto', false, 6)}
+        </div>
+        <div data-pane="e" hidden><h3 class="h5 text-primary mb-3">¿Qué busca el proyecto?</h3><div class="row g-3">${ESTRATEGIAS.map(([n, d, i, col]) => `<div class="col-md-4"><label class="card h-100 p-3" style="cursor:pointer;border-top:4px solid ${col}">
+          <div class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="distribucion" value="${n}" ${v.distribucion === n ? 'checked' : ''}><i class="bi ${i} fs-4" style="color:${col}"></i><b class="fs-5">${n}</b></div><p class="small text-body-secondary mt-2 mb-0">${d}</p></label></div>`).join('')}</div></div>
+        <div data-pane="i" hidden><h3 class="h5 text-primary mb-3">Clasificación por tipo de inversión</h3><div class="row g-3">${(cat.tipo_inversion || []).filter((x) => x.activo !== 0).map((x) => `<div class="col-md-6"><label class="card h-100 p-3" style="cursor:pointer">
+          <div class="d-flex align-items-center gap-2"><input class="form-check-input m-0" type="radio" name="tipo_inversion_id" value="${x.id}" ${String(v.tipo_inversion_id) === String(x.id) ? 'checked' : ''}><i class="bi bi-piggy-bank fs-5 text-primary"></i><b>${esc(x.nombre)}</b></div>${x.detalle ? `<p class="small text-body-secondary mt-2 mb-0">${esc(x.detalle)}</p>` : ''}</label></div>`).join('')}</div></div>
+        <div data-pane="m" hidden><h3 class="h5 text-primary mb-1">Ponderación: con qué se califica al PM</h3><p class="small text-body-secondary">El desempeño del proyecto (y del PM) se mide con estos pesos de tiempo, costo y método.</p>
+          <div class="table-responsive"><table class="table table-hover align-middle"><thead class="table-light"><tr><th></th><th>Tipo de medición</th><th class="text-center">Tiempo</th><th class="text-center">Costo</th><th class="text-center">Método</th><th class="text-center">Total</th></tr></thead>
+          <tbody>${PONDERACION.map(([n, t, c, mm], k) => `<tr style="cursor:pointer" data-pond="${k}"><td><input class="form-check-input" type="radio" name="pond" value="${k}" ${k === pondAct ? 'checked' : ''} aria-label="${esc(n)}"></td><td class="fw-semibold">${n}</td>${[t, c, mm].map((x) => `<td class="text-center">${x ? `${x}%` : '—'}</td>`).join('')}<td class="text-center">${t + c + mm}%</td></tr>`).join('')}</tbody></table></div></div>
+      </div>
+      <div class="modal-footer flex-wrap"><span class="small text-danger me-auto" data-err></span><button type="button" class="btn btn-light" data-prev>Anterior</button><button type="button" class="btn btn-outline-primary" data-next>Siguiente</button>
+        <button class="btn btn-primary" data-ok><i class="bi bi-send-fill me-1"></i>${row ? 'Guardar' : 'Crear proyecto'}</button></div></form>`, { size: 'modal-xl modal-dialog-scrollable' });
+    const f = el.querySelector('form');
+    let tab = 'p';
+    const ir = (k) => { tab = k; el.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === k)); el.querySelectorAll('[data-pane]').forEach((x) => { x.hidden = x.dataset.pane !== k; });
+      const n = TABS.findIndex(([x]) => x === k); el.querySelector('[data-prev]').hidden = n === 0; el.querySelector('[data-next]').hidden = n === TABS.length - 1; };
+    ir('p');
+    el.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => ir(b.dataset.tab));
+    const paso = (d) => ir(TABS[Math.max(0, Math.min(TABS.length - 1, TABS.findIndex(([x]) => x === tab) + d))][0]);
+    el.querySelector('[data-prev]').onclick = () => paso(-1);
+    el.querySelector('[data-next]').onclick = () => paso(1);
+    el.querySelectorAll('[data-pond]').forEach((tr) => tr.onclick = () => { tr.querySelector('input').checked = true; });
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = el.querySelector('[data-err]'); err.textContent = '';
+      const falta = [['p', !f.plataforma_id.value, 'la plataforma'], ['p', !f.nombre.value.trim(), 'el nombre'], ['p', !f.descripcion.value.trim(), 'la descripción'], ['p', !f.objetivo_general.value.trim(), 'el objetivo general'],
+        ['e', !f.querySelector('[name=distribucion]:checked'), 'el objetivo estratégico'], ['i', !f.querySelector('[name=tipo_inversion_id]:checked'), 'el tipo de inversión'], ['m', !f.querySelector('[name=pond]:checked'), 'la ponderación de método, costo y tiempo']].find(([, x]) => x);
+      if (falta) { ir(falta[0]); err.textContent = `Falta ${falta[2]}.`; return; }
+      const [, t, c, mm] = PONDERACION[Number(f.querySelector('[name=pond]:checked').value)];
+      const num = (x) => (x === '' ? null : Number(x));
+      const body = { plataforma_id: num(f.plataforma_id.value), area_id: num(f.area_id.value), nombre: f.nombre.value.trim(), descripcion: f.descripcion.value.trim(), objetivo_general: f.objetivo_general.value.trim(),
+        objetivos_especificos: f.objetivos_especificos.value.trim(), fecha_inicio: f.fecha_inicio.value || null, fecha_fin: f.fecha_fin.value || null, presupuesto: num(f.presupuesto.value), sponsor: f.sponsor.value.trim() || null,
+        enlace_doc: f.enlace_doc.value.trim() || null, distribucion: f.querySelector('[name=distribucion]:checked').value, tipo_inversion_id: Number(f.querySelector('[name=tipo_inversion_id]:checked').value),
+        peso_tiempo: t, peso_costo: c, peso_metodo: mm };
+      if (f.codigo.value.trim() || row) body.codigo = f.codigo.value.trim();
+      if (!row) Object.assign(body, { estado: 'propuesta', fase: 'inicio', pms: [...f.querySelectorAll('[name=pms]:checked')].map((x) => x.value) });
+      try {
+        const r = await api(row ? `/api/proyectos/proyectos/${row.id}` : '/api/proyectos/proyectos', { method: row ? 'PATCH' : 'POST', body });
+        m.hide(); toast(row ? 'Guardado' : `Proyecto ${r.codigo || ''} creado`); await lista(true);
+        done(row ? row.id : r.id);
+      } catch (x) { err.textContent = x.message; }
+    };
+    let done; const res = new Promise((ok) => { done = ok; });
+    el.addEventListener('hidden.bs.modal', () => done(null), { once: true });
+    return res;
+  }
+
   async function formProyecto(row, { alcance = false } = {}) {
+    if (!alcance) return modalProyecto(row);
     const cat = await todo();
     const fields = alcance ? [
       { k: 'alcance', label: 'Alcance del proyecto', type: 'long' }, { k: 'incluye', label: 'Incluye', type: 'long' }, { k: 'excluye', label: 'No incluye (exclusiones)', type: 'long' },

@@ -61,6 +61,9 @@ export default async function ({ check, newBusiness, newMember }) {
   const tb = (await A.app('/api/estrategia/tablero')).data, rp = tb.ranking.find((x) => x.id === p);
   const cid = (re) => tb.criterios.find((x) => re.test(x.nombre))?.id;
   check('Priorización automática: retorno por TIR, urgencia por oportunidad perdida y capacidad por PM', rp.puntajes[cid(/retorno/i)] === 5 && rp.puntajes[cid(/urgen/i)] === 3 && rp.puntajes[cid(/capacidad/i)] >= 1 && rp.prioridad > 0);
+  const np = await A.app('/api/proyectos/proyectos', { method: 'POST', body: { nombre: 'Sin código', distribucion: 'Crecer', peso_tiempo: 50, peso_costo: 50, peso_metodo: 0, pms: [yoPM] } });
+  const npf = (await A.app(`/api/proyectos/${np.data.id}/ficha`)).data;
+  check('Nuevo proyecto: el código se asigna solo y queda con su ponderación y su PM', np.status === 201 && /^PRY-\d{4}$/.test(npf.proyecto.codigo) && npf.proyecto.peso_tiempo === 50 && npf.pms.some((x) => x.id === yoPM));
   check('Aprobaciones: el documento pendiente se lee y B no lo ve', (await B.app('/api/oficina/documento/999999')).status === 404);
   const r = await PMx.app('/api/control/riesgos', { method: 'POST', body: { proyecto_id: p, descripcion: 'Retraso del proveedor', tipo_riesgo: 'Durante el proyecto: Externo - Proveedores', prob_pct: 70, imp_pct: 40 } });
   check('Riesgo: en % se convierte a la escala 1–5', r.status === 201 && (await A.app(`/api/proyectos/${p}/ficha`)).data.riesgos.some((x) => x.prob_pct === 70 && x.probabilidad === 4 && x.impacto === 2));
