@@ -206,9 +206,11 @@ export async function indicadores(env, businessId, soloId = null) {
       bac: Math.round(bac), pv: Math.round(pv), ev: Math.round(ev), ac: Math.round(ac),
       spi: spi == null ? null : Math.round(spi * 100) / 100, cpi: cpi == null ? null : Math.round(cpi * 100) / 100,
       eac: cpi ? Math.round(bac / cpi) : Math.round(bac), metodo: metodo == null ? null : Math.round(metodo * 100),
-      // Desempeño como en el original: % de método, costo y tiempo, y el global (promedio de los tres)
+      // Desempeño como en el original: % de método, costo y tiempo; el global (calificación del proyecto y de su PM) pondera los tres
+      // con la ponderación que se escogió al crear el proyecto (p. ej. Tiempo 30 · Costo 30 · Método 40). «Ninguno» = no se califica.
       p_metodo: metodo == null ? null : Math.round(Math.min(1, metodo) * 100), p_costo: Math.round(sCosto), p_tiempo: Math.round(sTiempo),
-      p_global: Math.round(((metodo == null ? sMetodo : Math.min(1, metodo) * 100) + sCosto + sTiempo) / 3),
+      p_global: (() => { const w = (p.peso_tiempo || 0) + (p.peso_costo || 0) + (p.peso_metodo || 0); if (!w) return null; const pm = metodo == null ? sMetodo : Math.min(1, metodo) * 100; return Math.round((pm * (p.peso_metodo || 0) + sCosto * (p.peso_costo || 0) + sTiempo * (p.peso_tiempo || 0)) / w); })(),
+      pesos: { tiempo: p.peso_tiempo || 0, costo: p.peso_costo || 0, metodo: p.peso_metodo || 0 },
       medible: (T.get(p.id) || []).length > 0 || cs.length > 0 || !!met?.n,
       entregables: es.length, aprobados: aprob,
       salud: activo ? salud : null, semaforo: !activo ? 'gris' : salud >= 90 ? 'verde' : salud >= 70 ? 'amarillo' : 'rojo',

@@ -367,7 +367,7 @@
   }
 
   // Documentos en una fuente externa (Drive, OneDrive…): al crear el proyecto se abre la carpeta principal para crear la del proyecto y se guarda su enlace
-  const PROV_DOCS = { drive: 'Google Drive', onedrive: 'OneDrive', sharepoint: 'SharePoint', otro: 'la carpeta externa' };
+  const PROV_DOCS = { drive: 'Google Drive', docs: 'Google Docs', onedrive: 'OneDrive', sharepoint: 'SharePoint', otro: 'la carpeta externa' };
   async function carpetaExterna(id, docs) {
     const p = (await api(`/api/proyectos/${id}/ficha`)).proyecto;
     const prov = PROV_DOCS[docs.proveedor] || PROV_DOCS.otro, nombre = `${p.codigo} - ${p.nombre}`;

@@ -17,7 +17,7 @@ import { hija, historial, exigirEditar, esManager, puedeAprobar, rolPmo, anotarD
 import { decidir, pendientes, TIPOS_APROBACION, histOrden, ordenNombre, ESTADO_OI } from '../lib/aprobar.js';
 
 const MOD = 'oficina';
-export const PROVEEDORES_DOCS = { drive: 'Google Drive', onedrive: 'OneDrive', sharepoint: 'SharePoint', otro: 'Otra' };
+export const PROVEEDORES_DOCS = { drive: 'Google Drive', docs: 'Google Docs', onedrive: 'OneDrive', sharepoint: 'SharePoint', otro: 'Otra' };
 export const TIPOS_PMO = { apoyo: 'De apoyo (supportive)', control: 'De control (controlling)', directiva: 'Directiva (directive)' };
 export const ALCANCES_PMO = { empresarial: 'Empresarial (EPMO)', departamental: 'Departamental', programa: 'De programa', proyecto: 'De proyecto', centro_excelencia: 'Centro de excelencia', agil: 'Ágil (VMO / LACE)' };
 export const CERTIFICACIONES = ['CAPM', 'PMP', 'PgMP', 'PfMP', 'PMI-ACP', 'PMI-RMP', 'PMI-SP', 'PMI-PBA', 'PMI-CP', 'PMI-PMOCP', 'DASM', 'DASSM', 'PRINCE2', 'Scrum Master', 'Product Owner'];

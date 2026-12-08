@@ -94,11 +94,16 @@
       const ids = new Set(base.map((r) => r.id)), P = new Map(d.rows.map((r) => [r.id, r]));
       if (sub === 'equipo') {
         // Una fila por persona: PM (usuario de la app) o integrante del equipo (interno, externo o proveedor), con sus asignaciones del año
-        const TIPO = { pm: ['PM', 'primary'], interno: ['Interno', 'info'], externo: ['Externo', 'warning'], proveedor: ['Proveedor', 'secondary'] };
+        const TIPO = { pm: ['PM interno', 'primary'], interno: ['Interno', 'info'], externo: ['Externo', 'warning'], proveedor: ['Proveedor', 'secondary'] };
+        // Un PM que además figura en el equipo del proyecto es una sola persona (se une por correo o nombre)
+        const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const pmKey = new Map(); for (const x of ej.equipo) if (x.tipo === 'pm') { if (x.correo) pmKey.set(norm(x.correo), x.user_id); pmKey.set(norm(x.nombre), x.user_id); }
         const personas = new Map();
         for (const x of ej.equipo.filter((y) => ids.has(y.proyecto_id))) {
-          const k = x.tipo === 'pm' ? `pm:${x.user_id}` : `r:${(x.correo || x.nombre).toLowerCase().trim()}`;
-          if (!personas.has(k)) personas.set(k, { nombre: x.nombre, iniciales: x.iniciales, tipo: x.tipo, roles: new Set(), asig: [] });
+          const uid = x.tipo === 'pm' ? x.user_id : pmKey.get(norm(x.correo)) || pmKey.get(norm(x.nombre));
+          const k = uid ? `pm:${uid}` : `r:${norm(x.correo || x.nombre)}`;
+          if (!personas.has(k)) personas.set(k, { nombre: x.nombre, iniciales: x.iniciales, tipo: uid ? 'pm' : x.tipo, roles: new Set(), asig: [] });
+          if (x.iniciales) personas.get(k).iniciales = x.iniciales;
           const pe = personas.get(k); if (x.rol) pe.roles.add(x.rol); pe.asig.push(x);
         }
         const y = Number(anio), y0 = `${y}-01-01`, y1 = `${y}-12-31`;
@@ -111,9 +116,9 @@
         gt.textContent = `Equipo ${anio}`; gs.textContent = `${lista.length} persona(s) · ${lista.filter((p) => p.tipo === 'pm').length} PM · ${lista.filter((p) => p.tipo === 'externo').length} externos · ${lista.filter((p) => p.tipo === 'proveedor').length} proveedores`;
         const cuenta = Object.keys(TIPO).map((k) => lista.filter((p) => p.tipo === k).length);
         V.barras(g, { etiquetas: Object.values(TIPO).map(([l]) => l), series: [{ nombre: 'Personas', datos: cuenta }], fmt: String });
-        t.innerHTML = tabla(['', 'Persona', 'Tipo', 'Rol', 'Proyectos', `Asignación ${anio} (Ene → Dic)`], lista.map((pe) => `<tr><td><span class="badge rounded-pill text-bg-${TIPO[pe.tipo][1]}" style="min-width:38px">${esc(pe.iniciales || ini(pe.nombre))}</span></td><td>${esc(pe.nombre)}</td>
-          <td><span class="badge text-bg-${TIPO[pe.tipo][1]} bg-opacity-75">${TIPO[pe.tipo][0]}</span></td><td class="small">${esc([...pe.roles].join(', ') || '—')}</td>
-          <td class="small">${[...new Set(pe.del.map((a) => a.proyecto_id))].map((id) => `<a href="/staff/proyectos.html#p=${id}" class="badge text-bg-light border text-decoration-none">${esc(P.get(id)?.codigo || '')}</a>`).join(' ')}</td><td>${linea(pe)}</td></tr>`));
+        t.innerHTML = tabla(['Persona', 'Tipo', 'Rol', `Asignación ${anio} (Ene → Dic)`], lista.map((pe) => `<tr><td>${esc(pe.nombre)}</td>
+          <td><span class="badge text-bg-${TIPO[pe.tipo][1]}">${TIPO[pe.tipo][0]}</span><div class="small fw-bold mt-1" style="letter-spacing:.05em">${esc(pe.iniciales || ini(pe.nombre))}</div></td>
+          <td class="small">${esc([...pe.roles].join(', ') || (pe.tipo === 'pm' ? 'PM' : '—'))}</td><td>${linea(pe)}</td></tr>`));
         return;
       }
       const ents = ej.entregables.filter((x) => ids.has(x.proyecto_id));

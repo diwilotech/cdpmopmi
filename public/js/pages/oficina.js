@@ -29,7 +29,7 @@ DW.ready.then(async (me) => {
 
   // ---------- central de aprobaciones ----------
   // Proyectos con algo por decidir (mismos filtros de Proyectos); al abrir uno, un modal con cada elemento: se lee ahí y se aprueba o rechaza.
-  const GRUPOS = [['borrador', 'Borrador', 'bi-pencil-square', 'dark'], ['activos', 'Activos', 'bi-play-circle', 'primary'], ['pausa', 'Pausa', 'bi-pause-circle', 'warning'], ['cancelado', 'Cancelado', 'bi-x-circle', 'danger'], ['terminado', 'Terminado', 'bi-check-circle', 'success']];
+  const GRUPOS = [['borrador', 'Borrador', 'bi-pencil-square', 'dark'], ['activos', 'Desarrollo', 'bi-play-circle', 'primary'], ['pausa', 'Pausa', 'bi-pause-circle', 'warning'], ['cancelado', 'Cancelado', 'bi-x-circle', 'danger'], ['terminado', 'Terminado', 'bi-check-circle', 'success']];
   const TONO = { borrador: 'secondary', ideacion: 'info', factibilidad: 'primary', desarrollo: 'primary', escalamiento: 'primary', cierre: 'primary', pausa: 'warning', cancelado: 'danger', terminado: 'success' };
   const grupoDe = (e) => (['borrador', 'pausa', 'cancelado', 'terminado'].includes(e) ? e : 'activos');
   const ini = (n) => { const w = String(n || '').split('@')[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean); return !w.length ? '???' : w.length >= 3 ? w[0][0] + w[1][0] + w[2][0] : w.length === 2 ? (w[0][0] + w[1].slice(0, 2)).padEnd(3, 'X') : w[0].slice(0, 3).padEnd(3, 'X'); };

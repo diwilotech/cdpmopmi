@@ -23,7 +23,7 @@
     ['Tiempos', [['planeacion', 'Planeación', 'bi-calendar3', 'planificacion'], ['kanban', 'Kanban', 'bi-kanban', 'planificacion']]],
     ['Gestión', [['riesgo', 'Riesgo', 'bi-exclamation-triangle', 'control'], ['cambios', 'Control de cambios', 'bi-arrow-left-right']]],
     ['General', [['info', 'Info del proyecto', 'bi-info-circle']]],
-    ['Más', [['equipo', 'Equipo', 'bi-people', 'planificacion'], ['auditorias', 'Auditorías', 'bi-clipboard-check', 'control'], ['lecciones', 'Cierre y lecciones', 'bi-journal-check', 'cierre'], ['documentos', 'Documentación PMI', 'bi-journal-richtext', 'documentos'], ['historial', 'Historial', 'bi-clock-history']]],
+    ['Más', [['equipo', 'Equipo', 'bi-people', 'planificacion'], ['auditorias', 'Revisión PMO', 'bi-clipboard-check', 'control'], ['historial', 'Historial', 'bi-clock-history']]],
   ];
   const T_SOL = { pendiente: ['Pendiente', 'warning'], aprobada: ['Aprobada', 'success'], rechazada: ['Rechazada', 'danger'] };
   const T_OI = { borrador: ['Borrador', 'secondary'], pendiente: ['Pendiente', 'warning'], aprobada: ['Aprobada', 'success'], rechazada: ['Rechazada', 'danger'], en_ejecucion: ['En ejecución', 'primary'], completada: ['Cerrada', 'dark'], anulada: ['Anulada', 'light'] };
@@ -116,6 +116,17 @@
       ? `<a class="btn btn-sm btn-primary" href="${esc(f.proyecto.enlace_doc)}" target="_blank" rel="noopener"><i class="bi bi-folder2-open me-1"></i>Abrir en ${esc(provDocs())}</a>`
       : (ed() ? `<button class="btn btn-sm btn-outline-primary" data-carpeta><i class="bi bi-folder-plus me-1"></i>Crear carpeta en ${esc(provDocs())}</button>` : ''));
     host.onclick = async (e) => { if (!e.target.closest('[data-carpeta]')) return; await PM.carpetaExterna(id, cat.docs); refrescar(); };
+    // Historial: cada movimiento con el ícono y el nombre del módulo del proyecto donde se hizo
+    const MODS = Object.fromEntries(MENU.flatMap(([, xs]) => xs.map(([k, l, i]) => [k, [l, i]])));
+    const moduloDe = (h) => {
+      const t = `${h.texto} ${h.icono}`.toLowerCase();
+      const k = /orden|solicitud de oi|solicitud de orden/.test(t) ? 'ordenes' : /costo|capex|opex|presupuesto/.test(t) ? 'costo' : /financier|ahorro|vpn|tir|oportunidad/.test(t) ? 'financiera'
+        : /tarea|cronograma|gantt|grupo/.test(t) ? 'planeacion' : /riesgo/.test(t) ? 'riesgo' : /cambio/.test(t) ? 'cambios' : /auditor|revisión pmo|hallazgo/.test(t) ? 'auditorias'
+        : /recurso|equipo|integrante/.test(t) ? 'equipo' : /acta|cierre|lecci|beneficio/.test(t) ? 'cierre' : /ideaci/.test(t) ? 'ideacion' : /factibilidad/.test(t) ? 'factibilidad' : /desarrollo|escalamiento/.test(t) ? 'desarrollo'
+        : /documento|entregable|archivo|calificaci/.test(t) ? 'ideacion' : 'info';
+      const [l, i] = MODS[k] || ['Info del proyecto', 'bi-info-circle'];
+      return [k === 'ideacion' && /documento|entregable|archivo|calificaci/.test(t) && !/ideaci/.test(t) ? 'Documentación' : l, i];
+    };
     const cab = (icono, titulo, texto) => `<div class="pmf-sec"><h3><i class="bi ${icono} me-1"></i>${esc(titulo)}</h3>${esc(texto)}</div>`;
     const btnH = (attr, icono, texto) => (ed() ? `<button class="btn btn-sm btn-light" ${attr}><i class="bi ${icono} me-1"></i>${texto}</button>` : '');
     const guardar = async (fn, ok = 'Guardado') => { try { const r = await fn(); if (ok) toast(ok); await refrescar(); return r; } catch (x) { toast(x.message, false); return null; } };
@@ -132,17 +143,10 @@
       if (k === 'riesgo') return riesgo(cuerpo);
       if (k === 'info') return info(cuerpo);
       if (k === 'equipo') { cuerpo.innerHTML = cab('bi-people', 'Equipo del proyecto', 'Personas, rol, dedicación y fechas.') + '<div data-t></div>'; return PM.tabla(cuerpo.querySelector('[data-t]'), 'recursos', { proyectoId: id, editable: ed(), onChanged: refrescar }); }
-      if (k === 'auditorias') { cuerpo.innerHTML = cab('bi-clipboard-check', 'Auditorías', 'Revisiones de calidad, proceso o cumplimiento y sus hallazgos.') + '<div data-t></div>'; return PM.tabla(cuerpo.querySelector('[data-t]'), 'auditorias', { proyectoId: id, editable: ed(), onChanged: refrescar }); }
-      if (k === 'lecciones') {
-        cuerpo.innerHTML = cab('bi-journal-check', 'Cierre y lecciones', 'Acta de cierre, beneficios y lecciones aprendidas.') + `<div class="dw-card mb-3">${p.cierre_resultado ? `<div class="small"><b>Resultado:</b> ${esc(p.cierre_resultado)}<br><b>Cumplimiento:</b> ${PM.pct(p.cierre_cumplimiento)} · <b>Satisfacción:</b> ${PM.pct(p.cierre_satisfaccion)} · <b>Aceptado por:</b> ${esc(p.cierre_aceptado_por || '—')}</div>`
-          : `<p class="small text-body-secondary mb-2">Aún sin acta de cierre.</p>${ed() ? '<button class="btn btn-sm btn-success" data-acta><i class="bi bi-flag me-1"></i>Registrar el acta</button>' : ''}`}</div><h3 class="h6">Beneficios</h3><div data-b class="mb-3"></div><h3 class="h6">Lecciones aprendidas</h3><div data-l></div>`;
-        cuerpo.querySelector('[data-acta]')?.addEventListener('click', () => PM.actaCierre(f, refrescar));
-        return Promise.all([PM.tabla(cuerpo.querySelector('[data-b]'), 'beneficios', { proyectoId: id, editable: ed() }), PM.tabla(cuerpo.querySelector('[data-l]'), 'lecciones', { proyectoId: id, editable: ed() })]);
-      }
-      if (k === 'documentos') { await window.PMDocs.asegurar(); cuerpo.innerHTML = '<div></div>'; return window.PMDocs.biblioteca(cuerpo.firstElementChild, { me, proyectoId: id }); }
+      if (k === 'auditorias') { cuerpo.innerHTML = cab('bi-clipboard-check', 'Revisión PMO (auditoría)', 'Revisiones de la PMO al proyecto: calidad, proceso o cumplimiento de la metodología, con sus hallazgos.') + '<div data-t></div>'; return PM.tabla(cuerpo.querySelector('[data-t]'), 'auditorias', { proyectoId: id, editable: ed(), onChanged: refrescar }); }
       if (k === 'historial') {
         cuerpo.innerHTML = cab('bi-clock-history', 'Historial', 'Todo lo que pasó en el proyecto.') + '<div class="dw-card" data-tl></div>';
-        if (V && f.historial.length) V.linea_de_tiempo(cuerpo.querySelector('[data-tl]'), f.historial.map((h) => ({ fecha: new Date(h.ts).toISOString(), titulo: h.texto, detalle: h.autor || '', icono: h.icono })));
+        if (V && f.historial.length) V.linea_de_tiempo(cuerpo.querySelector('[data-tl]'), f.historial.map((h) => { const [mod, ic] = moduloDe(h); return { fecha: new Date(h.ts).toISOString(), titulo: `${mod} · ${h.texto}`, detalle: h.autor || '', icono: ic }; }));
         else cuerpo.querySelector('[data-tl]').innerHTML = '<p class="small text-body-secondary mb-0">Sin movimientos.</p>';
       }
     }
@@ -206,6 +210,15 @@
         else if (b.dataset.a === 'borrar' && await confirm({ title: '¿Borrar este documento?', text: 'Se quita de la etapa y su archivo. Queda en la bitácora.' })) await guardar(() => api(`/api/flujo/metodo/${did}`, { method: 'DELETE' }), 'Documento borrado');
       });
       if (cuerpo.querySelector('[data-cambios]')) await PM.tabla(cuerpo.querySelector('[data-cambios]'), 'cambios', { proyectoId: id, editable: ed(), onChanged: refrescar });
+      // Cierre: el acta, los beneficios y las lecciones van con los documentos de cierre
+      if (linea === 'cierre') {
+        const box = document.createElement('div'); cuerpo.appendChild(box);
+        const p = f.proyecto;
+        box.innerHTML = `<h3 class="h6 mt-4"><i class="bi bi-journal-check me-1"></i>Acta de cierre, beneficios y lecciones aprendidas</h3><div class="dw-card mb-3">${p.cierre_resultado ? `<div class="small"><b>Resultado:</b> ${esc(p.cierre_resultado)}<br><b>Cumplimiento:</b> ${PM.pct(p.cierre_cumplimiento)} · <b>Satisfacción:</b> ${PM.pct(p.cierre_satisfaccion)} · <b>Aceptado por:</b> ${esc(p.cierre_aceptado_por || '—')}</div>`
+          : `<p class="small text-body-secondary mb-2">Aún sin acta de cierre.</p>${ed() ? '<button class="btn btn-sm btn-success" data-acta><i class="bi bi-flag me-1"></i>Registrar el acta</button>' : ''}`}</div><h3 class="h6">Beneficios</h3><div data-b class="mb-3"></div><h3 class="h6">Lecciones aprendidas</h3><div data-l></div>`;
+        box.querySelector('[data-acta]')?.addEventListener('click', () => PM.actaCierre(f, refrescar));
+        await Promise.all([PM.tabla(box.querySelector('[data-b]'), 'beneficios', { proyectoId: id, editable: ed() }), PM.tabla(box.querySelector('[data-l]'), 'lecciones', { proyectoId: id, editable: ed() })]);
+      }
     }
 
     // ---------- Costo general: presupuesto vs. ejecutado por mes, por tipo de inversión y por años ----------
@@ -516,9 +529,9 @@
       ];
       cuerpo.innerHTML = cab('bi-info-circle', 'Información general del proyecto', 'Consulta los detalles esenciales del proyecto, incluyendo su descripción, objetivos y equipo. Sirve como referencia rápida para cualquier persona que necesite comprender el propósito y los participantes clave.')
         + tarjeta('<i class="bi bi-diagram-3 me-1"></i>Flujo de aprobación del proyecto', '#4b5563', `<p class="small text-body-secondary">Consulta el estado de aprobación del proyecto y los detalles relacionados:</p><div class="pmf-flujo">${pasos.map(([i, t, items]) => `<div class="paso"><b><i class="bi ${i} me-1"></i>${t}</b>${items.map(([ok, l, pend]) => paso(ok, l, pend)).join('')}</div>`).join('')}</div>`, { pie: 'Revisa el estado de aprobación y los comentarios para garantizar el cumplimiento de los requisitos.' })
-        + tarjeta(`<i class="bi bi-link-45deg me-1"></i>${externo() ? `Carpeta del proyecto en ${esc(provDocs())}` : 'Enlace al documento del proyecto'}`, '#5b8def', `<p class="small mb-1">${externo() ? `Los documentos de este proyecto viven en ${esc(provDocs())}. Este es el enlace a su carpeta:` : 'Aquí podrás encontrar el enlace al documento del proyecto (Google Drive, SharePoint…):'}</p>
+        + tarjeta(externo() ? `<i class="bi bi-folder2-open me-1"></i>Carpeta del proyecto en ${esc(provDocs())}` : '<i class="bi bi-info-circle me-1"></i>Datos del proyecto', '#5b8def', `${externo() ? `<p class="small mb-1">Los documentos de este proyecto viven en ${esc(provDocs())}. Este es el enlace a su carpeta:</p>
           <div class="input-group input-group-sm mb-2"><input class="form-control" type="url" data-enlace value="${esc(p.enlace_doc || '')}" placeholder="https://drive.google.com/…" ${ed() ? '' : 'disabled'} aria-label="Enlace al documento">${p.enlace_doc ? `<a class="btn btn-outline-primary" href="${esc(p.enlace_doc)}" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right"></i> Abrir</a>` : ''}${ed() ? '<button class="btn btn-primary" data-g-enlace>Guardar</button>' : ''}</div>
-          <ul class="small mb-0"><li><b>Código:</b> ${esc(p.codigo)}</li><li><b>Descripción:</b> ${esc(p.descripcion || '—')}</li><li><b>Objetivo general:</b> ${esc(p.objetivo_general || '—')}</li><li><b>Objetivos específicos:</b> ${esc(p.objetivos_especificos || '—')}</li><li><b>Estado:</b> ${esc(f.estados[e])}</li>
+          ` : ''}<ul class="small mb-0"><li><b>Código:</b> ${esc(p.codigo)}</li><li><b>Descripción:</b> ${esc(p.descripcion || '—')}</li><li><b>Objetivo general:</b> ${esc(p.objetivo_general || '—')}</li><li><b>Objetivos específicos:</b> ${esc(p.objetivos_especificos || '—')}</li><li><b>Estado:</b> ${esc(f.estados[e])}</li>
             <li><b>Inicio · fin:</b> ${C.day(p.fecha_inicio)} → ${C.day(p.fecha_fin)}</li><li><b>Presupuesto:</b> ${money(p.presupuesto)}</li><li><b>Sponsor:</b> ${esc(p.sponsor || '—')}</li><li><b>Alcance:</b> ${esc(p.alcance || '—')}</li></ul>`,
           { botones: ed() ? '<button class="btn btn-sm btn-light" data-alc><i class="bi bi-pencil me-1"></i>Editar alcance</button>' : '', pie: 'Consulta el enlace y los detalles del proyecto para obtener información clave.' });
       cuerpo.querySelector('[data-g-enlace]')?.addEventListener('click', () => { const v = cuerpo.querySelector('[data-enlace]').value.trim(); guardar(() => api(`/api/proyectos/proyectos/${id}`, { method: 'PATCH', body: { enlace_doc: v || null } }), 'Enlace guardado'); });

@@ -7,7 +7,7 @@ DW.ready.then(async (me) => {
   const C = window.App.Crud;
   const view = document.querySelector('[data-view]'), seg = document.querySelector('[data-seg]'), acc = document.querySelector('[data-acciones]');
   const RO = me.business.readOnly;
-  const GRUPOS = [['borrador', 'Borrador', 'bi-pencil-square', 'dark'], ['activos', 'Activos', 'bi-play-circle', 'primary'], ['pausa', 'Pausa', 'bi-pause-circle', 'warning'], ['cancelado', 'Cancelado', 'bi-x-circle', 'danger'], ['terminado', 'Terminado', 'bi-check2-circle', 'success']];
+  const GRUPOS = [['borrador', 'Borrador', 'bi-pencil-square', 'dark'], ['activos', 'Desarrollo', 'bi-play-circle', 'primary'], ['pausa', 'Pausa', 'bi-pause-circle', 'warning'], ['cancelado', 'Cancelado', 'bi-x-circle', 'danger'], ['terminado', 'Terminado', 'bi-check2-circle', 'success']];
   const ACTIVOS = ['ideacion', 'factibilidad', 'desarrollo', 'escalamiento', 'cierre'];
   const TONO = { borrador: 'secondary', ideacion: 'info', factibilidad: 'primary', desarrollo: 'primary', escalamiento: 'primary', cierre: 'primary', pausa: 'warning', cancelado: 'danger', terminado: 'success' };
   const guardado = JSON.parse(sessionStorage.getItem('pm_filtros') || 'null') || { grupos: ['borrador', 'activos'], pm: '', plat: '', anio: '', q: '' };
@@ -65,12 +65,13 @@ DW.ready.then(async (me) => {
     if (!rows.length) { host.innerHTML = `<div class="dw-card text-center text-body-secondary py-4"><i class="bi bi-kanban fs-2 d-block mb-2"></i>${datos.rows.length ? 'Ningún proyecto coincide con los filtros.' : 'Aún no hay proyectos. Usa «Añadir nuevo proyecto».'}</div>`; return; }
     const opciones = (r) => Object.entries(datos.estados).map(([k, l]) => `<option value="${k}" ${k === r.estado_flujo ? 'selected' : ''}>${l}</option>`).join('');
     host.innerHTML = `<div class="dw-card p-0"><div class="table-responsive-md"><table class="table dw-table align-middle mb-0 pm-lista">
-      <thead><tr><th>Fecha creación</th><th>Año</th><th>Proyecto</th><th>Código</th><th>Plataforma</th><th>PM</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+      <thead><tr><th>Fecha creación</th><th>Año</th><th>Proyecto</th><th>Código</th><th>Plataforma · estado</th><th>PMs · ejecución</th><th class="text-end">Acciones</th></tr></thead>
       <tbody>${rows.map((r) => `<tr data-id="${r.id}">
         <td class="small text-nowrap" data-order="${esc(r.creado || '')}">${esc(r.creado ? C.day(r.creado.slice(0, 10)) : '—')}</td><td>${r.anio || '—'}</td>
         <td><a href="#p=${r.id}" class="fw-semibold text-decoration-none" data-ir>${esc(r.nombre)}</a></td><td class="small">${esc(r.codigo)}</td>
-        <td>${esc(r.plataforma || '—')}</td><td class="text-nowrap" data-order="${esc(r.pms.map((p) => p.nombre).join(', '))}">${r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || iniciales(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>'}</td>
-        <td data-order="${esc(datos.estados[r.estado_flujo])}"><span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(datos.estados[r.estado_flujo])}</span></td>
+        <td data-order="${esc(r.plataforma || '')}"><div class="small fw-semibold">${esc(r.plataforma || '—')}</div><span class="badge rounded-pill text-bg-${TONO[r.estado_flujo]}">${esc(datos.estados[r.estado_flujo])}</span></td>
+        <td class="text-nowrap" data-order="${r.avance ?? -1}">${r.pms.length ? r.pms.map((p) => `<span class="badge rounded-pill text-bg-light border" title="${esc(p.nombre)}">${esc(p.iniciales || iniciales(p.nombre))}</span>`).join(' ') : '<span class="text-danger small">Sin PM</span>'}
+          <div class="small fw-semibold mt-1" style="color:${r.avance == null ? 'var(--bs-secondary-color)' : r.avance >= 70 ? '#16a34a' : r.avance >= 30 ? '#0d6efd' : '#d97706'}">${r.avance == null ? 'Sin avance' : `Ejecución ${r.avance}%`}</div></td>
         <td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-success" data-progreso title="Ver progreso del proyecto" aria-label="Progreso"><i class="bi bi-bar-chart-line"></i></button> <button class="btn btn-sm btn-outline-secondary" data-ir title="Ir al proyecto" aria-label="Ir al proyecto"><i class="bi bi-box-arrow-up-right"></i></button></td></tr>`).join('')}</tbody></table></div></div>`;
     host.querySelector('tbody').addEventListener('click', async (e) => {
       const tr = e.target.closest('tr[data-id]'); if (!tr) return;

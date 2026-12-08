@@ -239,7 +239,7 @@ export function routes(r) {
         plataforma_id: p.plataforma_id, plataforma: nom.get(p.plataforma_id) || null, tipo_inversion: nom.get(p.tipo_inversion_id) || null, distribucion: p.distribucion,
         pms: pms.get(p.id) || [], estado_flujo: estadoFlujo(p), estado: p.estado, editable: !ed || ed.has(p.id), presupuesto: p.presupuesto,
         avance: i.avance_real ?? null, salud: i.salud ?? null, semaforo: i.semaforo ?? null,
-        metodo: i.p_metodo ?? null, costo: i.p_costo ?? null, tiempo: i.p_tiempo ?? null, global: i.p_global ?? null, medible: !!i.medible,
+        metodo: i.p_metodo ?? null, costo: i.p_costo ?? null, tiempo: i.p_tiempo ?? null, global: i.p_global ?? null, pesos: i.pesos || null, medible: !!i.medible,
         avance_plan: i.avance_plan ?? null, spi: i.spi ?? null, cpi: i.cpi ?? null, eac: i.eac ?? null, riesgos_abiertos: i.riesgos_abiertos || 0, riesgos_altos: i.riesgos_altos || 0,
         cambios_pendientes: i.cambios_pendientes || 0, tareas_vencidas: i.tareas_vencidas || 0, sobrecosto: !!i.sobrecosto,
         fecha_inicio: p.fecha_inicio, fecha_fin: p.fecha_fin, cierre_fecha: p.cierre_fecha, acta: !!p.cierre_resultado, lecciones: L.get(p.id) || 0, docs: D.get(p.id) || {}, bac: i.bac ?? 0, ac: i.ac ?? 0 };
