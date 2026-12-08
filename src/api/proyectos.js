@@ -212,10 +212,18 @@ export function routes(r) {
   r.get('/api/proyectos/listado', `tenant:${MOD}`, async (c) => {
     await asegurarCatalogo(c.env, c.businessId);
     const [proys, pms, cat, ed, ind] = await Promise.all([
-      all(c.env, 'SELECT id, codigo, nombre, estado, etapa, fase, plataforma_id, tipo_inversion_id, distribucion, fecha_inicio, fecha_fin, presupuesto, created_at FROM pm_proyectos WHERE business_id = ? ORDER BY created_at DESC, id DESC', c.businessId),
+      all(c.env, 'SELECT id, codigo, nombre, estado, etapa, fase, plataforma_id, tipo_inversion_id, distribucion, fecha_inicio, fecha_fin, presupuesto, cierre_fecha, cierre_resultado, created_at FROM pm_proyectos WHERE business_id = ? ORDER BY created_at DESC, id DESC', c.businessId),
       pmsDe(c), all(c.env, "SELECT id, tipo, nombre FROM pm_catalogos WHERE business_id = ? AND tipo IN ('plataforma','tipo_inversion')", c.businessId), editables(c), indicadores(c.env, c.businessId),
     ]);
     const nom = new Map(cat.map((x) => [x.id, x.nombre]));
+    // Documentación por etapa (como en el original): documentos cargados, su calificación promedio y cuántos se exigen
+    const [docs, req, les] = await Promise.all([
+      all(c.env, 'SELECT proyecto_id, linea, COUNT(*) n, AVG(calificacion) prom FROM pm_metodo WHERE business_id = ? GROUP BY proyecto_id, linea', c.businessId),
+      all(c.env, "SELECT fase, COUNT(*) n FROM pm_catalogos WHERE business_id = ? AND tipo = 'documento_req' AND activo = 1 GROUP BY fase", c.businessId),
+      all(c.env, 'SELECT proyecto_id, COUNT(*) n FROM pm_lecciones WHERE business_id = ? GROUP BY proyecto_id', c.businessId).catch(() => []),
+    ]);
+    const D = new Map(); for (const d of docs) { if (!D.has(d.proyecto_id)) D.set(d.proyecto_id, {}); D.get(d.proyecto_id)[d.linea] = { n: d.n, prom: Math.round(d.prom || 0) }; }
+    const L = new Map(les.map((x) => [x.proyecto_id, x.n]));
     const rows = proys.map((p) => {
       const creado = p.created_at ? new Date(p.created_at - 5 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : p.fecha_inicio;
       const i = ind.get(p.id) || {};
@@ -223,10 +231,13 @@ export function routes(r) {
         plataforma_id: p.plataforma_id, plataforma: nom.get(p.plataforma_id) || null, tipo_inversion: nom.get(p.tipo_inversion_id) || null, distribucion: p.distribucion,
         pms: pms.get(p.id) || [], estado_flujo: estadoFlujo(p), estado: p.estado, editable: !ed || ed.has(p.id), presupuesto: p.presupuesto,
         avance: i.avance_real ?? null, salud: i.salud ?? null, semaforo: i.semaforo ?? null,
-        metodo: i.p_metodo ?? null, costo: i.p_costo ?? null, tiempo: i.p_tiempo ?? null, global: i.p_global ?? null, medible: !!i.medible, bac: i.bac ?? 0, ac: i.ac ?? 0 };
+        metodo: i.p_metodo ?? null, costo: i.p_costo ?? null, tiempo: i.p_tiempo ?? null, global: i.p_global ?? null, medible: !!i.medible,
+        avance_plan: i.avance_plan ?? null, spi: i.spi ?? null, cpi: i.cpi ?? null, eac: i.eac ?? null, riesgos_abiertos: i.riesgos_abiertos || 0, riesgos_altos: i.riesgos_altos || 0,
+        cambios_pendientes: i.cambios_pendientes || 0, tareas_vencidas: i.tareas_vencidas || 0, sobrecosto: !!i.sobrecosto,
+        fecha_inicio: p.fecha_inicio, fecha_fin: p.fecha_fin, cierre_fecha: p.cierre_fecha, acta: !!p.cierre_resultado, lecciones: L.get(p.id) || 0, docs: D.get(p.id) || {}, bac: i.bac ?? 0, ac: i.ac ?? 0 };
     });
     const personas = new Map(); for (const r of rows) for (const x of r.pms) personas.set(x.id, x.nombre);
-    return json({ rows, estados: Object.fromEntries(Object.entries(ESTADOS_FLUJO).map(([k, v]) => [k, v.label])),
+    return json({ rows, requeridos: Object.fromEntries(req.map((x) => [x.fase, x.n])), estados: Object.fromEntries(Object.entries(ESTADOS_FLUJO).map(([k, v]) => [k, v.label])),
       filtros: { pms: [...personas].map(([id, nombre]) => ({ id, nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre)), plataformas: cat.filter((x) => x.tipo === 'plataforma').map((x) => ({ id: x.id, nombre: x.nombre })),
         anios: [...new Set(rows.map((r) => r.anio).filter(Boolean))].sort((a, b) => b - a) },
       puede_aprobar: await puedeAprobar(c) });
